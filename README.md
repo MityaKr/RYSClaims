@@ -21,7 +21,7 @@ The same actions are available as `/claims` commands. An operator does not bypas
 ## Requirements
 
 - Minecraft 1.21.1, NeoForge 21.1.x, client and server.
-- No other mods required.
+- Requires [RYSCore](https://www.curseforge.com/minecraft/mc-mods/ryscore), the shared library of the RYS family. No other mods required.
 - Optional: RYSTeams (teams, roles and alliances), RYSMap (land on the map and minimap).
 - Languages: English and Russian.
 
@@ -87,7 +87,7 @@ Author: MityaYS, RepkaWorks.
 ### Требования
 
 - Minecraft 1.21.1, NeoForge 21.1.x, клиент и сервер.
-- Других модов не требует.
+- Нужна библиотека семьи [RYSCore](https://www.curseforge.com/minecraft/mc-mods/ryscore), других модов не требует.
 - По желанию: RYSTeams (команды, роли и союзы), RYSMap (земля на карте и миникарте).
 - Языки: русский и английский.
 
