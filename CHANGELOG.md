@@ -1,5 +1,10 @@
 # Изменения RYSClaims
 
+## 0.2.8 (05.12.2026)
+
+- Ядро RYSCore 1.24.0 (теперь нужно оно или новее). Для других модов: постройку можно защитить из кода, без команд консоли. Мод занимает землю за команду или за сервер, сразу освобождает её и включает прогрузку (`ClaimsApi.claim`, `release`, `forceLoad`, `ClaimsApi.SERVER_LAND`). Для игроков ничего не меняется.
+- EN: RYSCore 1.24.0 (now required). For other mods: a build can be protected from code, no console commands needed. A mod claims land for a team or for the server, releases it at once and turns on force loading (`ClaimsApi.claim`, `release`, `forceLoad`, `ClaimsApi.SERVER_LAND`). Nothing changes for players.
+
 ## 0.2.7 (02.12.2026)
 
 - Ядро RYSCore больше не вложено в jar мода: теперь это отдельный обязательный мод-библиотека. Положите jar RYSCore (1.18.0 или новее) в `mods` рядом с модом; без него NeoForge при запуске сообщит, что не хватает RYSCore. Больше ничего не менялось.

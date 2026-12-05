@@ -417,6 +417,35 @@ public final class ClaimService {
         return r;
     }
 
+    /**
+     * Освобождает свои чанки команды сразу, без отсчёта: постройка мода ушла (ядро 1.24, {@code ClaimsApi.release}).
+     * Арендованные чужие чанки не освобождаются, они вернутся хозяину по сроку.
+     */
+    public Result releaseNow(UUID team, String dim, LongList chunks) {
+        Result r = new Result();
+        LongList gone = new LongArrayList();
+        LongSet waiting = pending.get(dim);
+        for (int i = 0; i < chunks.size(); i++) {
+            long chunk = chunks.getLong(i);
+            Claim c = data.get(dim, chunk);
+            if (c == null) r.skip(Skip.NOT_CLAIMED);
+            else if (!c.team().equals(team)) r.skip(Skip.NOT_OWNER);
+            else if (leaseOf(team, dim, chunk) != null) r.skip(Skip.LEASED);
+            else {
+                if (waiting != null) waiting.remove(chunk);
+                gone.add(chunk);
+                r.done++;
+                r.changed.add(chunk);
+            }
+        }
+        if (waiting != null && waiting.isEmpty()) pending.remove(dim);
+        if (!gone.isEmpty()) {
+            drop(dim, gone);
+            data.edited();
+        }
+        return r;
+    }
+
     /** Отменяет все идущие освобождения команды. Возвращает число оставленных чанков. */
     public int keep(@Nullable UUID actor, UUID team, boolean admin) {
         if (!admin && (actor == null || !manages(actor, team, PERM_CLAIM))) return -1;
@@ -1065,7 +1094,7 @@ public final class ClaimService {
     // ---- передача и аренда участка (план, раздел 6 «Потом») ----
 
     /** Земля сервера ({@code /claims admin server}): постоянный UUID без команды RYSTeams. */
-    public static final UUID SERVER_LAND = UUID.nameUUIDFromBytes("rysclaims:server-land".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    public static final UUID SERVER_LAND = works.repka.ryscore.claims.ClaimsApi.SERVER_LAND;
 
     /** Самый долгий срок аренды в днях. */
     public static final int MAX_LEASE_DAYS = 365;

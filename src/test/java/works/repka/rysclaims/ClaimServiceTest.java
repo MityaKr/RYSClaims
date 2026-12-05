@@ -185,6 +185,35 @@ class ClaimServiceTest {
         assertEquals(0, data.claimed(TEAM));
     }
 
+    /** Ядро 1.24, {@code ClaimsApi}: мод занимает как оператор (без лимита и соседства) и освобождает сразу, без отсчёта. */
+    @Test
+    void modClaimsAndReleasesNow() {
+        settings.adjacentOnly = true;
+        ClaimService.Result r = service.claim(null, ClaimService.SERVER_LAND, OW, one(50, 50), true);
+        assertEquals(1, r.done);
+        assertEquals(1, service.claim(null, ClaimService.SERVER_LAND, OW, one(60, 60), true).done, "соседство мода не держит");
+        assertEquals(1, service.claim(null, ClaimService.SERVER_LAND, OW, one(50, 50), true).skipped.get(Skip.ALREADY));
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        assertEquals(1, service.claim(null, ClaimService.SERVER_LAND, OW, one(0, 0), true).skipped.get(Skip.OTHER_TEAM), "чужое не берёт");
+        assertEquals(1, service.load(null, ClaimService.SERVER_LAND, OW, one(50, 50), true, true).done);
+        // свой освобождаемый чанк уходит сразу, отсчёт сбрасывается
+        service.release(null, ClaimService.SERVER_LAND, OW, one(60, 60), true);
+        events.clear();
+        LongList both = new LongArrayList(new long[] {Chunks.pack(50, 50), Chunks.pack(60, 60), Chunks.pack(0, 0), Chunks.pack(7, 7)});
+        ClaimService.Result gone = service.releaseNow(ClaimService.SERVER_LAND, OW, both);
+        assertEquals(2, gone.done);
+        assertEquals(1, gone.skipped.get(Skip.NOT_OWNER));
+        assertEquals(1, gone.skipped.get(Skip.NOT_CLAIMED));
+        assertEquals(0, data.claimed(ClaimService.SERVER_LAND));
+        assertEquals(0, data.forced(ClaimService.SERVER_LAND));
+        assertEquals(TEAM, data.owner(OW, Chunks.pack(0, 0)));
+        assertEquals(List.of("released 2"), events);
+        assertTrue(service.releasing(ClaimService.SERVER_LAND)[0] == 0, "отсчёт не остался");
+        now += 60_000;
+        service.tick();
+        assertEquals(List.of("released 2"), events, "отсчёт не освобождает второй раз");
+    }
+
     @Test
     void releaseSurvivesReload() {
         service.claim(LEADER, TEAM, OW, one(0, 0), false);

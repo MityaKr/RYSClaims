@@ -34,7 +34,7 @@
 * `client/LandView`: вся логика окна земли; `client/LandScreen` своё окно (без RYSMap), `client/LandMap` режим «Приват» и вкладка «Земля» в окне карты (ядро 1.12, `MapApi.Mode`, `Tab`). С RYSMap кнопка, клавиша и «Занять чанк» ведут в окно карты.
 * Окно земли `client/LandView`: «Сетка» (с выбором измерения), «Участки», «Права» (по ролям, доверенные, шесть переключателей), «Журнал», у оператора «Сервер» и «Команды». Пакеты окна: `LandState`, `LandEdit`, `LogRequest`/`LogPage`, `OwnerAlert`, `Question`/`Answer`, `AdminState`/`AdminEdit`.
 * `server/Commands`: `/claims` (`server/TeamLookup`: команда по слову, точное имя команды раньше ника); `server/ServerConfig`: `config/rysclaims-server.toml`.
-* `api/ClaimsApiImpl`: контракт ядра `claims.ClaimsApi`.
+* `api/ClaimsApiImpl`: контракт ядра `claims.ClaimsApi`. С ядра 1.24 моды занимают (как оператор за команду, `claim(null, …, admin)`), сразу освобождают (`ClaimService.releaseNow`, без отсчёта) и прогружают землю из кода; `ClaimService.SERVER_LAND` это `ClaimsApi.SERVER_LAND`, запись земли сервера заводится при первом занятии.
 * `migrate/FtbWorld`, `FtbSettings`: чтение файлов FTB через `migrate.Snbt` ядра (своего читателя нет). `FtbClaims` считает перенос без игры, `ClaimsStep` это шаг `claims` ядра (порядок 30): кладёт базу одним сохранением, потом билеты; откат отказывает, если после переезда землю правили (счётчик `edits`).
 * Права управления землёй (`rysclaims:claim`, `force`, `rights`) регистрируются в таблице прав RYSTeams (`TeamsApi.registerPermission`), второй таблицы ролей нет.
 

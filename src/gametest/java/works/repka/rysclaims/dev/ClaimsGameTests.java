@@ -100,4 +100,43 @@ public final class ClaimsGameTests {
             })
             .thenSucceed();
     }
+    /** Ядро 1.24: мод занимает, прогружает и освобождает землю сам, без команд; ничейное идёт на землю сервера. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void apiClaimLoadRelease(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        String dim = Loader.id(level.dimension());
+        ClaimService s = ClaimsServer.service();
+        UUID team = UUID.nameUUIDFromBytes("rysclaims-test:api-team".getBytes());
+        int cx = 4000 >> 4, cz = 4000 >> 4;
+        LongSet node = LongSet.of(Chunks.pack(cx, cz));
+        LongSet near = LongSet.of(Chunks.pack(cx + 3, cz));
+        // в мире тестов земли сервера нет; пустую запись от прежнего прогона тоже убираем
+        boolean hadServerLand = s.data().land(ClaimsApi.SERVER_LAND) != null;
+        h.startSequence()
+            .thenExecute(() -> {
+                check(h, ClaimsApi.get().claim(ClaimsApi.SERVER_LAND, level.dimension(), node) == 1, "земля сервера не занята");
+                check(h, ClaimsApi.SERVER_LAND.equals(ClaimsApi.get().ownerAt(level.dimension(), cx, cz)), "ownerAt не видит землю сервера");
+                check(h, "Server".equals(s.data().land(ClaimsApi.SERVER_LAND).legacyName), "запись земли сервера без имени");
+                check(h, ClaimsApi.get().claim(team, level.dimension(), node) == 0, "занят чужой чанк");
+                check(h, ClaimsApi.get().claim(team, level.dimension(), near) == 1, "команда не заняла чанк");
+                check(h, ClaimsApi.get().forceLoad(team, level.dimension(), near, true) == 1, "прогрузка не включена");
+                check(h, ClaimsApi.get().forceLoaded(level.dimension(), cx + 3, cz), "forceLoaded ложь");
+                check(h, ClaimsApi.get().release(team, level.dimension(), node) == 0, "освобождён чужой чанк");
+                check(h, ClaimsApi.get().release(team, level.dimension(), near) == 1, "чанк команды не освобождён");
+                check(h, ClaimsApi.get().release(ClaimsApi.SERVER_LAND, level.dimension(), node) == 1, "земля сервера не освобождена");
+                check(h, ClaimsApi.get().ownerAt(level.dimension(), cx, cz) == null && ClaimsApi.get().ownerAt(level.dimension(), cx + 3, cz) == null,
+                    "освобождение с отсчётом вместо сразу");
+                check(h, s.data().forced(team) == 0, "прогрузка осталась");
+                // убрать за собой: чанки уже свободны, на всякий случай снять и след в данных
+                s.data().remove(dim, Chunks.pack(cx, cz));
+                s.data().remove(dim, Chunks.pack(cx + 3, cz));
+                // пустая запись без имени в файл не пишется: земля сервера, заведённая тестом, не переживёт остановку
+                if (!hadServerLand || s.data().claimed(ClaimsApi.SERVER_LAND) == 0) {
+                    s.data().land(ClaimsApi.SERVER_LAND).legacyName = null;
+                    s.data().land(ClaimsApi.SERVER_LAND).legacySource = null;
+                }
+                Loader.sync(level.getServer(), s);
+            })
+            .thenSucceed();
+    }
 }
