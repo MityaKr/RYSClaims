@@ -1,5 +1,10 @@
 # Изменения RYSClaims
 
+## 0.2.10 (08.12.2026)
+
+- Летающая постройка Create Aeronautics, собранная у границы, больше не уносит блоки с чужой земли: раньше такое иногда случалось. Чья постройка, теперь решает место сборщика или поворотного подшипника, а на свободной земле твоя команда.
+- EN: A Create Aeronautics contraption assembled next to a border no longer takes blocks from someone else's land, which used to happen sometimes. The land under the physics assembler or swivel bearing now decides whose contraption it is, and on unclaimed land your team does.
+
 ## 0.2.9 (07.12.2026)
 
 - Карта в режиме «Приват» больше не улетает за тысячи блоков, когда тянешь её средней кнопкой: место, за которое ты взялся, остаётся под курсором.

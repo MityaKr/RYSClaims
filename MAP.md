@@ -1,8 +1,8 @@
 # Карта проекта RYSClaims
 
-Собрана `_shared/tools/make-map.py` 2026-12-07. Руками не править: после структурных правок пересобрать.
+Собрана `_shared/tools/make-map.py` 2026-12-08. Руками не править: после структурных правок пересобрать.
 
-Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/assets/rysclaims/lang/en_us.json`, `src/main/resources/assets/rysclaims/lang/ru_ru.json`.
+Java: 138 файлов, 20246 строк. Переводы: `src/main/resources/assets/rysclaims/lang/en_us.json`, `src/main/resources/assets/rysclaims/lang/ru_ru.json`.
 Читать сначала: `CLAUDE.md`, `README.md`.
 
 ## Точки входа
@@ -13,8 +13,8 @@ Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/
 ## Папки
 - `docs/` — 4 файлов
 - `gradle/` — 2 файлов
-- `logs/` — 74 файлов
-- `src/` — 160 файлов
+- `logs/` — 75 файлов
+- `src/` — 161 файлов
 
 ## `src/gametest/java` — пакет `works.repka.rysclaims.dev`
 
@@ -64,7 +64,7 @@ Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/
 - `JadeHide` 94 — Jade 15.10 не показывает содержимое там, где игроку нельзя «Открывать» (разбор скептика 18.11, пункт 2).
 
 **compat.sable** (3)
-- `SableAssembly` 59 — Сборка постройки Sable: что из блоков можно забрать и чей у постройки дом.
+- `SableAssembly` 121 — Сборка постройки Sable: что из блоков можно забрать и чей у постройки дом.
 - `SableDisassembly` 254 — Разборка летающей постройки Sable и Create Aeronautics (Simulated 1.3.2, CHANGELOG 0.0.6, разбор скептика 18.11, риск 5): блоки подуровня ставятся в мир SimAssemblyHelper.disassemb…
 - `SableLand` 116 — Sable и Create Aeronautics (план, раздел 11, строка 34; R0, раздел 3).
 
@@ -108,7 +108,7 @@ Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/
 - `ServerLevelMixin` 29 · миксин — ServerLevel.mayInteract для фейковых игроков (R0, пункт 0.4): плоскость разрушения AE2, Building Gadgets 2, насос Sophisticated спрашивают её и ломают мимо BreakEvent.
 - `TripWireMixin` 26 · миксин — Растяжка (план, раздел 11, строка 7): игрок без права «Двери, кнопки, рычаги» и его снаряды её не задевают.
 
-**mixin.compat** (34)
+**mixin.compat** (35)
 - `Ae2SpatialMixin` 52 · миксин — Пространственный ввод-вывод AE2 19.2.19 (R0, раздел 2): SpatialStorageCellItem.doSpatialTransition(ячейка, уровень, min, max, игрок) пишет блоки прямо в секции чанков.
 - `Ae2SpatialPortMixin` 29 · миксин — Порт пространственного ввода-вывода AE2 19.2.19: SpatialIOPortBlockEntity.transition() сразу зовёт doSpatialTransition (CFR, ifPresent синхронный).
 - `CompatPlugin` 71 — Перехваты чужих модов включаются, только если связка включена в config/rysclaims-common.toml (Links) и мод загружен: имя класса перехвата начинается с ключа связки.
@@ -139,8 +139,9 @@ Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/
 - `ProductiveBeesFarmerMixin` 24 · миксин — Пчела-фермер Productive Bees 13.14.0: harvestBlock(клетка) срезает урожай level.destroyBlock(.., true) без событий (R0, раздел 1.3, MinecraftHarvester).
 - `RftoolsBuilderMixin` 59 · миксин — RFTools Builder 7.0.7 (R0, раздел 1.2): постройка, копия, перенос и обмен ставят блоки setBlock без событий, перенос и обмен ещё и убирают блоки в исходной области.
 - `SableAssemblerMixin` 26 · миксин — Сборщик Simulated 1.3.2 (PhysicsAssemblerBlockEntity): throwDisassemblyExceptions(подуровень) бросает AssemblyException, если разбирать нельзя (слишком быстро, вне мира, в воздухе)…
-- `SableAssemblyMixin` 36 · миксин — Сборка летающей постройки Sable 2.0.6 (R0, разделы 2, 3): SubLevelAssemblyHelper.assembleBlocks(уровень, якорь, блоки, рамка) двигает блоки в участок без событий.
+- `SableAssemblyMixin` 41 · миксин — Сборка летающей постройки Sable 2.0.6 (R0, разделы 2, 3): SubLevelAssemblyHelper.assembleBlocks(уровень, якорь, блоки, рамка) двигает блоки в участок без событий.
 - `SableDisassembleMixin` 28 · миксин — SimAssemblyHelper.disassembleSubLevel(уровень, подуровень, якорь, цель, поворот, звук) Simulated 1.3.2 ставит блоки подуровня в мир без событий (CFR, R0 строка 114).
+- `SableGatherMixin` 28 · миксин — SimAssemblyHelper.assembleFromSingleBlock(уровень, сам, откуда, …) Simulated 1.3.2 (CFR): общий путь сборщика и поворотного подшипника.
 - `SablePacketMixin` 28 · миксин — Пакет сборщика Simulated 1.3.2 (AssemblePacket.handle(ServerPacketContext), CFR): игрок, который дёрнул рычаг.
 - `SableSwivelMixin` 22 · миксин — Поворотный подшипник Simulated 1.3.2: SwivelBearingBlockEntity.disassemble() снимает пластину и ставит подуровень в мир (CFR).
 
@@ -187,7 +188,7 @@ Java: 137 файлов, 20136 строк. Переводы: `src/main/resources/
 - `LinksTest` 59 — Выключатели связок: разбор файла, связка по имени перехвата, строка лога.
 - `LoadPlanTest` 86 — Какие билеты прогрузки нужны: режимы «пока в сети» и «всегда», снятие лишнего после перезапуска.
 - `PlotsTest` 160 — Участки (этап З8): номер и имя, слияние, разрез, перенос при слиянии команд, старый файл без номеров.
-- `SableTest` 62 — Sable без игры: сетка участков, занять чанк участка нельзя, дом подуровня в файле, без Sable позиция та же.
+- `SableTest` 77 — Sable без игры: сетка участков, занять чанк участка нельзя, дом подуровня в файле, без Sable позиция та же.
 - `SyncTest` 162 — З4 без игры: регион для сети, столбцы окна «Права», поиск команды в /claims admin for, слушатель правок земли.
 
 **client** (1)

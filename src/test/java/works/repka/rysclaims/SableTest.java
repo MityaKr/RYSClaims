@@ -7,9 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+import works.repka.rysclaims.compat.sable.SableAssembly;
 import works.repka.rysclaims.compat.sable.SableLand;
 import works.repka.rysclaims.data.Chunks;
 import works.repka.rysclaims.data.ClaimData;
@@ -57,5 +60,17 @@ class SableTest {
         assertSame(inPlot, SableLand.toWorld(null, inPlot));
         BlockPos outside = new BlockPos(100, 64, 100);
         assertSame(outside, SableLand.toWorld(null, outside));
+    }
+
+    @Test
+    void assemblyLeavesForeignBlocks() {
+        UUID mine = UUID.randomUUID(), other = UUID.randomUUID();
+        BlockPos wild = new BlockPos(5, 64, 5), own = new BlockPos(-5, 64, 5), foreign = new BlockPos(20, 64, 5);
+        Function<BlockPos, UUID> owner = p -> p.getX() >= 16 ? other : p.getX() < 0 ? mine : null;
+        // чужой блок первым: порядок набора ничего не решает
+        List<BlockPos> blocks = List.of(foreign, wild, own);
+        assertEquals(List.of(wild, own), SableAssembly.keep(blocks, mine, owner, p -> false), "дом: своё и ничьё");
+        assertEquals(List.of(wild), SableAssembly.keep(blocks, null, owner, p -> false), "дома нет: только ничьё");
+        assertEquals(blocks, SableAssembly.keep(blocks, mine, owner, p -> true), "где можно строить, там можно и забрать");
     }
 }

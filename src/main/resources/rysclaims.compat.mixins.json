@@ -36,6 +36,7 @@
     "SableAssemblerMixin",
     "SableAssemblyMixin",
     "SableDisassembleMixin",
+    "SableGatherMixin",
     "SablePacketMixin",
     "SableSwivelMixin"
   ],
