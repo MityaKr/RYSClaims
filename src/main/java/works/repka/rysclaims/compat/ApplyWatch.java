@@ -93,7 +93,7 @@ public final class ApplyWatch implements IExtension {
     @Override
     public void export(MixinEnvironment env, String name, boolean force, ClassNode classNode) {}
 
-    /** Методы перехвата с аннотацией внедрения (Mixin {@code @Inject}, {@code @ModifyVariable}..., MixinExtras). */
+    /** Методы перехвата с аннотацией внедрения (Mixin {@code @Inject}, {@code @ModifyVariable}..., MixinExtras). Обработчик с {@code @Local}, {@code @Share} MixinExtras помечает своей. */
     static Set<String> handlers(ClassNode mixin) {
         Set<String> out = new HashSet<>();
         for (MethodNode m : mixin.methods) {
@@ -105,7 +105,8 @@ public final class ApplyWatch implements IExtension {
     private static boolean injector(List<AnnotationNode> list) {
         if (list == null) return false;
         for (AnnotationNode a : list) {
-            if (a.desc.startsWith("Lorg/spongepowered/asm/mixin/injection/") || a.desc.startsWith("Lcom/llamalad7/mixinextras/injector/")) {
+            if (a.desc.startsWith("Lorg/spongepowered/asm/mixin/injection/") || a.desc.startsWith("Lcom/llamalad7/mixinextras/injector/")
+                || a.desc.equals("Lcom/llamalad7/mixinextras/sugar/impl/SugarWrapper;")) {
                 return true;
             }
         }
@@ -123,7 +124,7 @@ public final class ApplyWatch implements IExtension {
             for (AbstractInsnNode insn : m.instructions) {
                 if (!(insn instanceof MethodInsnNode call) || !call.owner.equals(target.name)) continue;
                 for (String h : handlers) {
-                    if (call.name.equals(h) || call.name.endsWith("$" + h)) out.add(h);
+                    if (call.name.equals(h) || call.name.endsWith("$" + h) || call.name.contains("$" + h + "$")) out.add(h);
                 }
             }
         }
