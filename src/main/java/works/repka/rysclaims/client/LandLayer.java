@@ -106,7 +106,8 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
 
     @Override
     public @Nullable List<Component> tooltip(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
-        return lines(id(dimension), chunkX, chunkZ, true);
+        // в режиме «Приват» подсказка своя, а пока тянут выделение, её нет вовсе
+        return LandMap.modeOpen() ? null : lines(id(dimension), chunkX, chunkZ, true);
     }
 
     /**
@@ -121,7 +122,9 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
         if (st == null) {
             out.add(Component.translatable("rysclaims.tip.free"));
             out.add(Component.translatable("rysclaims.tip.chunk", cx, cz));
-            if (map && h != null && h.canClaim()) out.add(Component.translatable("rysclaims.tip.free.claim"));
+            if (map && h != null && h.canClaim()) {
+                out.add(Component.translatable("rysclaims.tip.free.claim", Component.translatable("rysclaims.map.mode")));
+            }
             return out;
         }
         boolean own = h != null && st.team().id().equals(h.team());

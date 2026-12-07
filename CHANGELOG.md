@@ -1,5 +1,12 @@
 # Изменения RYSClaims
 
+## 0.2.9 (07.12.2026)
+
+- Карта в режиме «Приват» больше не улетает за тысячи блоков, когда тянешь её средней кнопкой: место, за которое ты взялся, остаётся под курсором.
+- Подсказка свободной земли на карте говорит, где её занять: режим «Приват» вверху карты. Подсказка в панели «Привата» называет верную кнопку для движения карты, а пустая вкладка «Земля» показывает, где занять первые чанки.
+- EN: The map in Claims mode no longer flies thousands of blocks away when you drag it with the middle button: the spot you grabbed stays under the cursor.
+- EN: The unclaimed land tooltip on the map tells you where to claim it: Claims mode at the top of the map. The hint in the Claims panel names the right button for moving the map, and the empty Land tab shows where to claim your first chunks.
+
 ## 0.2.8 (05.12.2026)
 
 - Ядро RYSCore 1.24.0 (теперь нужно оно или новее). Для других модов: постройку можно защитить из кода, без команд консоли. Мод занимает землю за команду или за сервер, сразу освобождает её и включает прогрузку (`ClaimsApi.claim`, `release`, `forceLoad`, `ClaimsApi.SERVER_LAND`). Для игроков ничего не меняется.

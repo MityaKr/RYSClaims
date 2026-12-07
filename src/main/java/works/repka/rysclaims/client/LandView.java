@@ -707,7 +707,7 @@ public final class LandView {
         if (!right) {
             y = callout(g, t, x, y, w, Words.t(h.solo() ? "panel.no_right.solo" : "panel.no_right"));
         } else if (s.total == 0) {
-            y = callout(g, t, x, y, w, Words.t("panel.hint"));
+            y = callout(g, t, x, y, w, Words.t(kind == Kind.MODE ? "panel.hint.map" : "panel.hint"));
         } else {
             switch (tool) {
                 case CLAIM -> {
@@ -2209,6 +2209,7 @@ public final class LandView {
         if (!id.equals(dim)) {
             dimension = s.dimension();
             dim = id;
+            panning = false; // взятый блок из другого измерения
             if (!dim.equals(selectionDim)) {
                 SELECTION.clear();
                 selectionDim = dim;
@@ -2252,7 +2253,7 @@ public final class LandView {
         return LandLayer.lines(dim, Chunks.x(c), Chunks.z(c), false);
     }
 
-    private double panX, panY;
+    private final MapGrab grab = new MapGrab();
 
     /** Мышь режима: левая кнопка выделяет (Ctrl убирает), средняя двигает карту; правая остаётся меню карты. */
     boolean modeMouse(double x, double y, int button, MapApi.MouseAction action) {
@@ -2269,8 +2270,7 @@ public final class LandView {
                 }
                 if (button == 2) {
                     panning = true;
-                    panX = x;
-                    panY = y;
+                    grab.grab(sf, x, y);
                     return true;
                 }
                 return false;
@@ -2283,11 +2283,7 @@ public final class LandView {
                     return true;
                 }
                 if (panning) {
-                    double cxb = sf.blockX(cx0 + cw / 2.0) - (x - panX) / sf.pixelsPerBlock();
-                    double czb = sf.blockZ(cy0 + ch / 2.0) - (y - panY) / sf.pixelsPerBlock();
-                    sf.center(cxb, czb);
-                    panX = x;
-                    panY = y;
+                    grab.drag(sf, x, y);
                     return true;
                 }
                 return false;
