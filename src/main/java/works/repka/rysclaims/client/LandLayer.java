@@ -3,6 +3,7 @@ package works.repka.rysclaims.client;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -10,9 +11,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import works.repka.ryscore.claims.ClaimsApi;
 import works.repka.ryscore.map.MapApi;
 import works.repka.ryscore.ui.Icons;
 import works.repka.rysclaims.RYSClaims;
+import works.repka.rysclaims.data.ServerLand;
 import works.repka.rysclaims.net.ClaimsNet;
 
 /**
@@ -130,7 +133,7 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
         boolean own = h != null && st.team().id().equals(h.team());
         if (!own) {
             // чужая земля (разбор скептика 18.11): чья и одной строкой, что можно тебе
-            out.add(Component.translatable("rysclaims.tip.other", shownName(st)));
+            out.add(otherLand("rysclaims.tip.other", st));
             if (st.releasing()) out.add(Component.translatable("rysclaims.tip.releasing"));
             out.add(rightsLine(st.team()));
             return out;
@@ -171,7 +174,7 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
         if (st == null) return lastStatus != null && now - lastStatusAt <= STATUS_HOLD_MS ? lastStatus : null;
         ClaimsNet.Hello h = LandCache.hello();
         boolean own = h != null && st.team().id().equals(h.team());
-        Component text = Component.translatable(own ? "rysclaims.status.own" : "rysclaims.status.other", shownName(st));
+        Component text = own ? Component.translatable("rysclaims.status.own", shownName(st)) : otherLand("rysclaims.status.other", st);
         // своя земля: ещё имя участка (разбор скептика 18.11, раздел 3: «VENIK · База»)
         String plot = own ? plotAt(id(p.level().dimension()), p.getBlockX() >> 4, p.getBlockZ() >> 4) : "";
         if (!plot.isEmpty()) text = Component.translatable("rysclaims.status.own_plot", shownName(st), plot);
@@ -219,6 +222,22 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
     }
 
     /** Имя хозяина для подписи: скрытая земля приходит без имени и подписывается «Занято». */
+    /** Чужая земля одной строкой: «Земля «Имя»», а земля сервера своей строкой, имени команды у неё нет. */
+    private static Component otherLand(String key, LandCache.ChunkState st) {
+        LandCache.TeamInfo team = st.team();
+        return ClaimsApi.SERVER_LAND.equals(team.id()) && !team.name().isEmpty() ? serverLand(team.name()) : Component.translatable(key, shownName(st));
+    }
+
+    /** «Земля сервера» или «Земля сервера · Спавн», если оператор дал ей имя. */
+    static Component serverLand(String name) {
+        return ServerLand.named(name) ? Component.translatable("rysclaims.land.server_named", name) : Component.translatable("rysclaims.land.server");
+    }
+
+    /** Короткое имя хозяина для подписи на сетке и в списке команд: у безымянной земли сервера «Сервер». */
+    static String label(UUID team, String name) {
+        return ClaimsApi.SERVER_LAND.equals(team) && !name.isEmpty() && !ServerLand.named(name) ? Words.t("land.server_label") : name;
+    }
+
     static Component shownName(LandCache.ChunkState st) {
         return st.team().name().isEmpty() ? Component.translatable("rysclaims.screen.taken") : Component.literal(st.team().name());
     }

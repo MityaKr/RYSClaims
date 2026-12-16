@@ -35,6 +35,7 @@ import works.repka.rysclaims.data.PlayerBonus;
 import works.repka.rysclaims.data.Plots;
 import works.repka.rysclaims.data.Rights;
 import works.repka.rysclaims.data.Settings;
+import works.repka.rysclaims.data.ServerLand;
 import works.repka.rysclaims.data.TeamLand;
 import works.repka.rysclaims.migrate.ClaimsStep;
 
@@ -232,7 +233,7 @@ public final class Commands {
     private static int serverLand(CommandContext<CommandSourceStack> c, String name) throws CommandSyntaxException {
         ClaimService s = service();
         TeamLand land = s.data().landOrCreate(ClaimService.SERVER_LAND);
-        land.legacyName = name.isBlank() ? "Server" : name.strip();
+        land.legacyName = name.isBlank() ? ServerLand.DEFAULT : name.strip();
         land.legacySource = "server";
         ClaimsServer.markDirty();
         ClaimSync.resendAll();
@@ -251,8 +252,19 @@ public final class Commands {
 
     public static Component teamName(ClaimService s, UUID team) {
         TeamLand land = s.data().land(team);
+        if (ClaimService.SERVER_LAND.equals(team)) {
+            String name = land == null ? null : land.legacyName;
+            return ServerLand.named(name) ? Msg.t("team.server_named", "the server (%s)", name) : Msg.t("team.server", "the server");
+        }
         if (land != null && land.legacyName != null) return Msg.t("team.legacy", "FTB team \"%s\"", land.legacyName);
         return TeamsApi.get().name(team);
+    }
+
+    /** Имя хозяина строкой для клиента. Землю сервера клиент подписывает сам на своём языке, ей уходит имя записи. */
+    static String wireName(ClaimService s, UUID team) {
+        TeamLand land = s.data().land(team);
+        if (ClaimService.SERVER_LAND.equals(team)) return land == null || land.legacyName == null ? ServerLand.DEFAULT : land.legacyName;
+        return teamName(s, team).getString();
     }
 
     private static @Nullable UUID actor(CommandSourceStack src) {

@@ -471,7 +471,7 @@ public final class LandView {
         LocalPlayer me = Minecraft.getInstance().player;
         // своя личная земля, пока игрок в команде (ответ «Оставить себе», макет 45)
         boolean personal = me != null && team.equals(me.getUUID()) && !team.equals(h.team());
-        String shownName = personal ? Words.t("screen.personal") : info.name().isEmpty() ? Words.t("screen.taken") : info.name();
+        String shownName = personal ? Words.t("screen.personal") : info.name().isEmpty() ? Words.t("screen.taken") : LandLayer.label(team, info.name());
         String name = Draw.ellipsize(shownName, 90, 11.5f, Weight.SEMIBOLD);
         float tw = Draw.labelWidth(name, 11.5f, Weight.SEMIBOLD);
         float w = 4 + 4 + 3 + tw + 4, hh = 9;
@@ -2142,7 +2142,7 @@ public final class LandView {
             Draw.roundBox(g, x, y, w, rowH, 5, t.c("card.bg"), t.c("card.border"));
             float cy = y + rowH / 2f;
             Draw.round(g, x + 6, cy - 3, 6, 6, 1.5f, r.color());
-            Draw.label(g, Draw.ellipsize(r.name(), 165, 12.5f, Weight.SEMIBOLD), cName, cy, 12.5f, Weight.SEMIBOLD, t.c("text.primary"));
+            Draw.label(g, Draw.ellipsize(LandLayer.label(r.id(), r.name()), 165, 12.5f, Weight.SEMIBOLD), cName, cy, 12.5f, Weight.SEMIBOLD, t.c("text.primary"));
             Draw.label(g, r.note().isEmpty() ? Integer.toString(r.members()) : "—", cPl, cy, 12, Weight.REGULAR, t.c("text.secondary"));
             Draw.label(g, Words.t("admin.teams.of", r.claimed(), r.claimLimit()), cCh, cy, 12, Weight.REGULAR, r.claimed() > r.claimLimit() ? deny(t) : t.c("text.secondary"));
             Draw.label(g, Words.t("admin.teams.of", r.forced(), r.forceLimit()), cFo, cy, 12, Weight.REGULAR, t.c("text.secondary"));
@@ -2170,7 +2170,7 @@ public final class LandView {
                 return;
             }
             UUID id = row.id();
-            dialog = new Kit.Dialog(Words.t("admin.limits.title", row.name()))
+            dialog = new Kit.Dialog(Words.t("admin.limits.title", LandLayer.label(row.id(), row.name())))
                 .text(Words.t("admin.limits.text", row.claimLimit() - row.bonusClaims(), row.forceLimit() - row.bonusForce()))
                 .body(40, (gg, bx, by, bw, mxx, myy) -> {
                     Draw.label(gg, Words.t("admin.limits.claims"), bx, by + 6, 12, Weight.REGULAR, t.c("text.primary"));

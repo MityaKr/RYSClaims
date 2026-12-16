@@ -129,7 +129,7 @@ public final class Admin {
                 }
             }
             int color = 0xFF000000 | TeamsApi.get().color(team);
-            rows.add(new ClaimsNet.TeamRow(team, Commands.teamName(s, team).getString(), color, members, s.data().claimed(team), lim.claims,
+            rows.add(new ClaimsNet.TeamRow(team, Commands.wireName(s, team), color, members, s.data().claimed(team), lim.claims,
                 s.data().forced(team), lim.force, land == null ? 0 : land.lastSeen, online, note, land == null ? 0 : land.bonusClaims,
                 land == null ? 0 : land.bonusForce, dim, x, z));
         }

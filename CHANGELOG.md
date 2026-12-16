@@ -1,5 +1,10 @@
 # Изменения RYSClaims
 
+## 0.2.11 (17.12.2026)
+
+- Земля, которую занял сам сервер (спавн, место постройки мода), теперь подписана «Земля сервера»: под миникартой, на карте, на сетке земли и в сообщении об отказе. Если оператор дал ей имя, оно стоит рядом: «Земля сервера · Спавн». Кто и что на ней может, не изменилось.
+- EN: Land claimed by the server itself (spawn, a mod's build site) is now labelled "Server land": under the minimap, on the map, on the land grid and in the denial message. If an operator named it, the name follows: "Server land · Spawn". What anyone can do there has not changed.
+
 ## 0.2.10 (08.12.2026)
 
 - Летающая постройка Create Aeronautics, собранная у границы, больше не уносит блоки с чужой земли: раньше такое иногда случалось. Чья постройка, теперь решает место сборщика или поворотного подшипника, а на свободной земле твоя команда.

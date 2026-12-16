@@ -256,7 +256,7 @@ public final class Protection {
             if (land.visibility == TeamLand.Visibility.TEAM && rel != Rights.Relation.TEAM) return "";
             if (land.visibility == TeamLand.Visibility.ALLIES && rel == Rights.Relation.OTHER) return "";
         }
-        return Commands.teamName(s, owner).getString();
+        return Commands.wireName(s, owner);
     }
 
     static String fallback(ClaimService.Reason reason) {

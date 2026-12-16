@@ -100,6 +100,7 @@ public final class DenyFeedback {
         TOASTED.put(key, now);
         String title = owner.isEmpty()
             ? Component.translatableWithFallback("rysclaims.toast.hidden", "This land is taken").getString()
+            : LandCache.isServerLand(owner) ? LandLayer.serverLand(owner).getString()
             : Component.translatableWithFallback("rysclaims.toast.foreign", "Land of %s", owner).getString();
         Notices.show(Notice.card(Notice.CLAIMS, "deny").icon(Icons.Shape.SHIELD).title(title).note(text(reason).getString()).bad());
     }

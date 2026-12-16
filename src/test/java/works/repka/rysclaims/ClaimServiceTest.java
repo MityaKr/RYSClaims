@@ -608,4 +608,11 @@ class ClaimServiceTest {
         assertEquals(0, service.releasing(TEAM)[0], "через две недели ничего не освобождается");
         assertEquals(0, service.claim(LEADER, TEAM, OW, one(30, 30), false).done, "но занимать новое нельзя");
     }
+
+    @Test
+    void serverLandName() {
+        assertFalse(works.repka.rysclaims.data.ServerLand.named(null));
+        assertFalse(works.repka.rysclaims.data.ServerLand.named("Server"), "запись мода без своего имени");
+        assertTrue(works.repka.rysclaims.data.ServerLand.named("Спавн"));
+    }
 }

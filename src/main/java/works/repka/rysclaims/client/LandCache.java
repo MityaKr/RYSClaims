@@ -291,6 +291,12 @@ public final class LandCache {
         return TEAMS.get(id);
     }
 
+    /** Имя хозяина из пакета отказа принадлежит земле сервера: пакет несёт только имя, а запись земли уже пришла с регионом. */
+    static boolean isServerLand(String owner) {
+        TeamInfo server = TEAMS.get(works.repka.ryscore.claims.ClaimsApi.SERVER_LAND);
+        return server != null && !owner.isEmpty() && owner.equals(server.name());
+    }
+
     /** Номер версии региона: растёт при любой правке, при пропаже региона и при смене прав. Заодно просьба о регионе. */
     public static long revision(String dim, int rx, int rz) {
         want(dim, rx, rz);

@@ -119,7 +119,7 @@ public final class ClaimsApiImpl implements ClaimsApi {
         TeamLand have = s.data().land(ClaimService.SERVER_LAND);
         if (have != null && have.legacyName != null) return;
         TeamLand land = s.data().landOrCreate(ClaimService.SERVER_LAND);
-        land.legacyName = "Server";
+        land.legacyName = works.repka.rysclaims.data.ServerLand.DEFAULT;
         land.legacySource = "server";
         ClaimsServer.markDirty();
         ClaimSync.resendAll();

@@ -668,7 +668,7 @@ public final class ClaimSync {
         int bits = access(s, p.getUUID(), team);
         v.access.put(team, bits);
         if (hidden(s, p.getUUID(), team)) return new ClaimsNet.TeamEntry(team, "", HIDDEN_COLOR, bits);
-        return new ClaimsNet.TeamEntry(team, Commands.teamName(s, team).getString(), 0xFF000000 | TeamsApi.get().color(team), bits);
+        return new ClaimsNet.TeamEntry(team, Commands.wireName(s, team), 0xFF000000 | TeamsApi.get().color(team), bits);
     }
 
     /** Цвет скрытой земли у чужого клиента: серый, без цвета команды. */
