@@ -206,6 +206,11 @@ public final class LandMap {
         }
 
         @Override
+        public boolean typing() {
+            return v().typing();
+        }
+
+        @Override
         public void opened() {
             LandCache.wantLog(5000);
         }

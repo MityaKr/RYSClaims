@@ -223,6 +223,11 @@ public final class LandView {
         if (dialog != null) Kit.dialog(g, t, hits, dialog, mx, my);
     }
 
+    /** Игрок печатает имя участка или ник доверенного: клавиша инвентаря идёт в поле буквой. */
+    boolean typing() {
+        return dialog == null && (renaming >= 0 || trusting);
+    }
+
     /** Буква с клавиатуры: в поле имени участка или ника доверенного. */
     boolean charTyped(char c, int modifiers) {
         if (renaming >= 0) return rename.charTyped(c, modifiers);

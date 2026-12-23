@@ -7,14 +7,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import works.repka.ryscore.map.MapApi;
-import works.repka.ryscore.ui.ScaledScreen;
+import works.repka.ryscore.ui.KeyedScreen;
 import works.repka.rysclaims.data.Chunks;
 
 /**
  * Своё окно земли (план 13.1, макет {@code 35}): нужно, когда RYSMap нет. С RYSMap земля живёт в окне карты: вкладка
  * «Земля» и режим «Приват» ({@link LandMap}), туда же ведут кнопка панели семьи и клавиша. Вся логика в {@link LandView}.
  */
-public final class LandScreen extends ScaledScreen {
+public final class LandScreen extends KeyedScreen {
     private final LandView view;
 
     private LandScreen(ResourceKey<Level> dimension, double x, double z) {
@@ -68,8 +68,8 @@ public final class LandScreen extends ScaledScreen {
     }
 
     @Override
-    protected boolean onClick(double x, double y, int button) {
-        return view.onClick(x, y, button) || super.onClick(x, y, button);
+    protected boolean onPress(double x, double y, int button) {
+        return view.onClick(x, y, button) || super.onPress(x, y, button);
     }
 
     @Override
@@ -88,13 +88,18 @@ public final class LandScreen extends ScaledScreen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        return view.keyPressed(key, scan, modifiers) || super.keyPressed(key, scan, modifiers);
+    protected boolean typing() {
+        return view.typing();
     }
 
     @Override
-    public boolean charTyped(char c, int modifiers) {
-        return view.charTyped(c, modifiers) || super.charTyped(c, modifiers);
+    protected boolean onKey(int key, int scan, int modifiers) {
+        return view.keyPressed(key, scan, modifiers) || super.onKey(key, scan, modifiers);
+    }
+
+    @Override
+    protected boolean onChar(char c, int modifiers) {
+        return view.charTyped(c, modifiers) || super.onChar(c, modifiers);
     }
 
     @Override
