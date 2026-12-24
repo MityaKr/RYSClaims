@@ -130,6 +130,9 @@ public final class ClaimService {
         /** Неделя сверх лимита после слияния кончилась: лишние чанки пошли на освобождение. */
         default void overLimitReleased(UUID team, int count) {}
 
+        /** Полученная земля не влезла в лимит прогрузки команды: на {@code count} её чанках прогрузка снята. */
+        default void forceTrimmed(UUID team, int count) {}
+
         /** Участок перешёл к другой команде: насовсем ({@code days} 0), в аренду на {@code days} дней или вернулся из аренды (-1). */
         default void plotMoved(UUID from, UUID to, String name, int count, int days) {}
 
@@ -149,8 +152,23 @@ public final class ClaimService {
     /** Последнее слияние на случай отмены: что ушло от команды. */
     private final Map<UUID, Merge> merges = new HashMap<>();
 
+    /**
+     * {@code leases}: аренды, в которых слияние заменило команду; {@code forced}: сколько прогрузки было у уходящей;
+     * {@code unforced}: где её сняло слияние.
+     */
     private record Merge(UUID into, Map<String, LongList> chunks, int bonusClaims, int bonusForce, ClaimData.PlotSnapshot fromPlots,
-                         ClaimData.PlotSnapshot intoPlots) {}
+                         ClaimData.PlotSnapshot intoPlots, List<MovedLease> leases, int forced, Map<String, LongList> unforced) {}
+
+    /** Запись аренды: какой была до слияния и она же в данных сейчас. */
+    private record MovedLease(net.minecraft.nbt.CompoundTag before, net.minecraft.nbt.CompoundTag live) {}
+
+    /**
+     * Бывшие участники распавшихся команд с ролями (автор 24.12): пока земля освобождается, она для них своя, но управлять ею
+     * они не могут. Хранится в записи архива распада ({@code members}), здесь готовый ответ для {@link #relation}.
+     */
+    private final Map<UUID, Map<UUID, String>> former = new HashMap<>();
+    /** Состав команды, которая распадается прямо сейчас: собирает {@link #left}, забирает {@link #disbanded}. */
+    private final Map<UUID, Map<UUID, String>> leaving = new HashMap<>();
 
     public ClaimService(ClaimData data, Supplier<Settings> settings, Teams teams, LongSupplier clock, Hooks hooks) {
         this.data = data;
@@ -173,6 +191,7 @@ public final class ClaimService {
      * соседей или новый участок без имени.
      */
     public void rebuildPlots() {
+        readFormer();
         Map<UUID, Set<String>> byTeam = new LinkedHashMap<>();
         for (String dim : data.dimensions()) {
             for (Claim c : data.claims(dim).values()) byTeam.computeIfAbsent(c.team(), t -> new HashSet<>()).add(dim);
@@ -686,6 +705,7 @@ public final class ClaimService {
         if (player.equals(owner) || teams.teamOf(player).equals(owner)) return Rights.Relation.TEAM;
         TeamLand land = data.land(owner);
         if (land != null && land.legacyMembers.contains(player)) return Rights.Relation.TEAM;
+        if (formerRole(player, owner) != null) return Rights.Relation.TEAM;
         Settings s = settings.get();
         if (s.allyMode == Settings.AllyMode.ALL) return Rights.Relation.ALLY;
         if (s.allyMode == Settings.AllyMode.NONE) return Rights.Relation.OTHER;
@@ -749,7 +769,14 @@ public final class ClaimService {
     private @Nullable String role(UUID player, UUID owner, Rights.Relation rel, @Nullable TeamLand land) {
         if (rel != Rights.Relation.TEAM || player.equals(owner)) return null;
         if (land != null && land.legacyMembers.contains(player)) return player.equals(land.legacyOwner) ? Rights.LEADER : Rights.MEMBER;
-        return teams.roleOf(player);
+        String was = formerRole(player, owner);
+        return was != null ? was : teams.roleOf(player);
+    }
+
+    /** Роль игрока в распавшейся команде, чья земля ещё освобождается, или null. */
+    private @Nullable String formerRole(UUID player, UUID team) {
+        Map<UUID, String> were = former.get(team);
+        return were == null ? null : were.get(player);
     }
 
     /** То же, с правами участка вместо прав команды ({@code plot} null: права команды). */
@@ -759,12 +786,7 @@ public final class ClaimService {
         Rights.Relation rel = relation(player, owner);
         TeamLand land = data.land(owner);
         Rights rights = plot != null ? plot : land == null ? s.defaultRights : land.rights;
-        String role = null;
-        if (rel == Rights.Relation.TEAM && !player.equals(owner)) {
-            if (land != null && land.legacyMembers.contains(player)) role = player.equals(land.legacyOwner) ? Rights.LEADER : Rights.MEMBER;
-            else role = teams.roleOf(player);
-        }
-        return rights.allows(action, rel, role);
+        return rights.allows(action, rel, role(player, owner, rel, land));
     }
 
     /**
@@ -925,8 +947,12 @@ public final class ClaimService {
         if (team.equals(player) || data.claimed(player) == 0) return false;
         if (data.claimed(team) + data.claimed(player) > limits(team).claims) return false;
         var moved = data.transfer(player, team);
-        // только эти чанки игрок может забрать при уходе
-        for (Map.Entry<String, LongList> e : moved.entrySet()) for (long chunk : e.getValue()) data.brought(e.getKey(), chunk, true);
+        // только эти чанки игрок может забрать при уходе; снятое в аренду остаётся в аренде, теперь у команды
+        for (Map.Entry<String, LongList> e : moved.entrySet()) {
+            for (long chunk : e.getValue()) data.brought(e.getKey(), chunk, leaseOf(player, e.getKey(), chunk) == null);
+        }
+        moveLeases(player, team, false);
+        trimForce(team, moved);
         PlayerBonus b = data.bonus(player);
         if (b != null) b.keepPersonal = false;
         after(player, team, moved);
@@ -985,6 +1011,7 @@ public final class ClaimService {
         }
         if (n > 0) {
             data.edited();
+            trimForce(to, moved);
             after(fromTeam, to, moved);
         }
         return n;
@@ -998,10 +1025,82 @@ public final class ClaimService {
     }
 
     /**
+     * Игрок ушёл из команды. RYSTeams при роспуске зовёт {@code onLeft} на каждого раньше {@code onDisbanded}, лидера первым:
+     * если в команде не осталось лидера, она распадается, и состав с ролями запоминается, пока он ещё виден. Кто вышел или
+     * исключён раньше, ушёл при лидере и сюда не попадает.
+     */
+    public void left(UUID team, UUID player) {
+        if (team.equals(player)) return;
+        UUID leader = teams.leader(team);
+        if (leader != null && Rights.LEADER.equals(teams.roleOf(leader))) return;
+        Map<UUID, String> were = leaving.computeIfAbsent(team, t -> new LinkedHashMap<>());
+        // роль первого ушедшего уже не узнать, но первым уходит лидер
+        were.putIfAbsent(player, were.isEmpty() ? Rights.LEADER : Rights.MEMBER);
+        for (UUID m : teams.members(team)) if (!m.equals(team)) were.putIfAbsent(m, teams.roleOf(m));
+    }
+
+    /** Конец тика: команда, которая не распалась до конца, состава не оставляет. */
+    public void forgetLeaving() {
+        leaving.clear();
+    }
+
+    /** Бывшие участники распавшейся команды, пока её земля освобождается. */
+    public Set<UUID> formerMembers(UUID team) {
+        return new HashSet<>(former.getOrDefault(team, Map.of()).keySet());
+    }
+
+    /**
+     * Распавшиеся команды игрока, чья земля ещё освобождается, и сколько дней осталось. {@code login}: только те, о которых
+     * ему при входе ещё не говорили; теперь считаются сказанными.
+     */
+    public Map<UUID, Integer> leavingLand(UUID player, boolean login) {
+        Map<UUID, Integer> out = new LinkedHashMap<>();
+        long now = clock.getAsLong(), day = 86_400_000L;
+        for (net.minecraft.nbt.Tag x : data.archive()) {
+            if (!(x instanceof net.minecraft.nbt.CompoundTag t) || !t.hasUUID("team")) continue;
+            for (net.minecraft.nbt.Tag y : t.getList("members", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                if (!(y instanceof net.minecraft.nbt.CompoundTag m) || !m.hasUUID("id") || !m.getUUID("id").equals(player)) continue;
+                if (login && m.getBoolean("told")) continue;
+                long[] going = releasing(t.getUUID("team"));
+                if (going[0] == 0) continue;
+                long until = t.getLong("at") + WEEK_MS;
+                if (until <= now) until = going[1];
+                out.put(t.getUUID("team"), (int) Math.max(1, (until - now + day - 1) / day));
+                if (login) {
+                    m.putBoolean("told", true);
+                    hooks.dirty();
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Бывшие участники заново из архива: после чтения файла, распада, возврата команды и чистки архива. */
+    private void readFormer() {
+        former.clear();
+        for (net.minecraft.nbt.Tag x : data.archive()) {
+            if (!(x instanceof net.minecraft.nbt.CompoundTag t) || !t.hasUUID("team")) continue;
+            Map<UUID, String> were = new HashMap<>();
+            for (net.minecraft.nbt.Tag y : t.getList("members", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                if (y instanceof net.minecraft.nbt.CompoundTag m && m.hasUUID("id")) were.put(m.getUUID("id"), m.getString("role"));
+            }
+            if (!were.isEmpty()) former.put(t.getUUID("team"), were);
+        }
+    }
+
+    /**
      * Распад (план, раздел 8): вся земля освобождается с отсчётом 7 дней, защита и лимит держатся до конца, запись в архиве
-     * на те же 7 дней. Управлять такой землёй может только оператор.
+     * на те же 7 дней. Управлять такой землёй может только оператор. Снятые в аренду участки сразу возвращаются хозяевам;
+     * сданные остаются у арендаторов до срока. Участники, которых собрал {@link #left}, до конца отсчёта пользуются землёй
+     * как раньше.
      */
     public void disbanded(UUID team, String name) {
+        Map<UUID, String> were = leaving.remove(team);
+        boolean lends = false;
+        for (net.minecraft.nbt.CompoundTag l : leases(team)) {
+            if (l.getUUID("tenant").equals(team)) finishLease(l);
+            else lends = true;
+        }
         long at = clock.getAsLong();
         int n = 0;
         for (String dim : data.dimensions()) {
@@ -1013,13 +1112,26 @@ public final class ClaimService {
                 n++;
             }
         }
-        if (n == 0) return;
+        // и без своей земли, если что-то сдано: по записи архива видно, что возвращать уже некому
+        if (n == 0 && !lends) return;
         net.minecraft.nbt.CompoundTag entry = new net.minecraft.nbt.CompoundTag();
         entry.putUUID("team", team);
         entry.putString("name", name);
         entry.putLong("at", at);
         entry.putInt("chunks", n);
+        net.minecraft.nbt.ListTag members = new net.minecraft.nbt.ListTag();
+        if (were != null) {
+            were.forEach((id, role) -> {
+                net.minecraft.nbt.CompoundTag m = new net.minecraft.nbt.CompoundTag();
+                m.putUUID("id", id);
+                m.putString("role", role);
+                members.add(m);
+            });
+        }
+        entry.put("members", members);
         data.archive(entry);
+        readFormer();
+        hooks.accessChanged();
         hooks.forceChanged(team);
         hooks.dirty();
     }
@@ -1030,12 +1142,7 @@ public final class ClaimService {
      * архива уходит. Чанки, которые до распада освобождал сам игрок, продолжают освобождаться. Возвращает, сколько оставлено.
      */
     public int restored(UUID team) {
-        long at = -1;
-        for (int i = 0; i < data.archive().size(); i++) {
-            if (data.archive().get(i) instanceof net.minecraft.nbt.CompoundTag t && t.hasUUID("team") && t.getUUID("team").equals(team)) {
-                at = Math.max(at, t.getLong("at"));
-            }
-        }
+        long at = disbandedAt(team);
         if (at < 0) return 0;
         long releaseAt = at + WEEK_MS;
         int n = 0;
@@ -1048,20 +1155,46 @@ public final class ClaimService {
             }
         }
         data.archive().removeIf(x -> x instanceof net.minecraft.nbt.CompoundTag t && t.hasUUID("team") && t.getUUID("team").equals(team));
+        readFormer();
+        hooks.accessChanged();
         hooks.forceChanged(team);
         hooks.dirty();
         return n;
+    }
+
+    /** Имя распавшейся команды по записи архива или null. */
+    public @Nullable String disbandedName(UUID team) {
+        for (int i = data.archive().size() - 1; i >= 0; i--) {
+            if (data.archive().get(i) instanceof net.minecraft.nbt.CompoundTag t && t.hasUUID("team") && t.getUUID("team").equals(team)) return t.getString("name");
+        }
+        return null;
+    }
+
+    /** Когда команда распалась, по записи архива; -1: записи нет, команда жива. */
+    private long disbandedAt(UUID team) {
+        long at = -1;
+        for (int i = 0; i < data.archive().size(); i++) {
+            if (data.archive().get(i) instanceof net.minecraft.nbt.CompoundTag t && t.hasUUID("team") && t.getUUID("team").equals(team)) {
+                at = Math.max(at, t.getLong("at"));
+            }
+        }
+        return at;
     }
 
     /**
      * Раз в минуту: земля больше лимита после слияния держится 7 дней, потом лишнее освобождается с обычным отсчётом,
      * сначала самые новые чанки без прогрузки, в ленте строка. Отсчёт ставит только {@link #merged} (перепроверка 18.11,
      * пункт 3): сниженный оператором лимит или ушедший участник землю не отнимают, команда просто не может занимать новое.
+     * Снятое в аренду не освобождается: оно вернётся хозяину по сроку.
      * Архив чистится от записей старше 7 дней.
      */
     public void overLimitTick() {
         long now = clock.getAsLong();
-        if (data.pruneArchive(now - WEEK_MS)) hooks.dirty();
+        if (data.pruneArchive(now - WEEK_MS)) {
+            readFormer();
+            hooks.accessChanged();
+            hooks.dirty();
+        }
         for (TeamLand land : data.lands().values()) {
             if (land.claimed() == 0 && land.overSince == 0) continue;
             int limit = limits(land.id).claims;
@@ -1077,7 +1210,7 @@ public final class ClaimService {
             int total = over;
             for (String dim : data.dimensions()) {
                 java.util.List<Claim> mine = new java.util.ArrayList<>();
-                for (Claim c : data.claims(dim).values()) if (c.team().equals(land.id) && !c.releasing()) mine.add(c);
+                for (Claim c : data.claims(dim).values()) if (c.team().equals(land.id) && !c.releasing() && leaseOf(land.id, dim, c.pos()) == null) mine.add(c);
                 mine.sort((a, b) -> a.force() != b.force() ? Boolean.compare(a.force(), b.force()) : Long.compare(b.at(), a.at()));
                 LongList pick = new LongArrayList();
                 for (int i = 0; i < mine.size() && pick.size() < over; i++) pick.add(mine.get(i).pos());
@@ -1130,6 +1263,7 @@ public final class ClaimService {
             data.leases().add(l);
         }
         data.edited();
+        trimForce(to, Map.of(dim, take));
         after(from, to, Map.of(dim, take));
         Claim first = data.get(dim, take.getLong(0));
         if (first != null && !name.isEmpty()) {
@@ -1176,11 +1310,53 @@ public final class ClaimService {
         }
     }
 
+    /**
+     * Земля {@code from} перешла {@code into}: в записях аренды арендатор теперь {@code into}, при слиянии ({@code owner})
+     * и хозяин. Иначе по сроку участок не вернулся бы: его команда уже не та, что в записи. Хозяин и арендатор стали одной
+     * командой: участок дома, аренды больше нет.
+     */
+    private List<MovedLease> moveLeases(UUID from, UUID into, boolean owner) {
+        List<MovedLease> out = new java.util.ArrayList<>();
+        for (net.minecraft.nbt.CompoundTag l : leases(from)) {
+            boolean asOwner = l.getUUID("owner").equals(from);
+            // личный участок, который игрок сдал, остаётся его и в команде
+            if (asOwner && !owner) continue;
+            out.add(new MovedLease(l.copy(), l));
+            l.putUUID(asOwner ? "owner" : "tenant", into);
+            if (l.getUUID("owner").equals(l.getUUID("tenant"))) data.leases().removeIf(x -> x == l);
+        }
+        return out;
+    }
+
+    /**
+     * Полученная земля не добавляет прогрузки сверх лимита {@code team}: на том, что не влезло, прогрузка снимается, сама
+     * земля остаётся. Своя прогрузка команды не трогается. Возвращает, где снято.
+     */
+    private Map<String, LongList> trimForce(UUID team, Map<String, LongList> got) {
+        Map<String, LongList> off = new LinkedHashMap<>();
+        int limit = limits(team).force, n = 0;
+        for (Map.Entry<String, LongList> e : got.entrySet()) {
+            for (long chunk : e.getValue()) {
+                if (data.forced(team) <= limit) break;
+                Claim c = data.get(e.getKey(), chunk);
+                if (c == null || !c.force() || !c.team().equals(team)) continue;
+                data.setForce(c, false);
+                off.computeIfAbsent(e.getKey(), d -> new LongArrayList()).add(chunk);
+                n++;
+            }
+        }
+        if (n > 0) hooks.forceTrimmed(team, n);
+        return off;
+    }
+
     private int finishLease(net.minecraft.nbt.CompoundTag l) {
         data.leases().remove(l);
         if (!l.hasUUID("owner") || !l.hasUUID("tenant")) return 0;
         UUID owner = l.getUUID("owner"), tenant = l.getUUID("tenant");
         String dim = l.getString("dim");
+        // хозяина уже нет: участок освобождается вместе с его землёй, а позже, чем через неделю после распада, со своей неделей
+        long gone = disbandedAt(owner), releaseAt = gone < 0 ? 0 : gone + WEEK_MS;
+        if (gone >= 0 && releaseAt <= clock.getAsLong()) releaseAt = clock.getAsLong() + WEEK_MS;
         LongList back = new LongArrayList();
         for (long chunk : l.getLongArray("chunks")) {
             Claim c = data.get(dim, chunk);
@@ -1190,11 +1366,16 @@ public final class ClaimService {
             // отсчёт освобождения (если был) снимается: чанк снова хозяина
             Claim now = data.get(dim, chunk);
             if (now != null && now.releasing()) keepOne(dim, chunk, now);
+            if (now != null && releaseAt > 0) {
+                data.setRelease(now, releaseAt);
+                pending.computeIfAbsent(dim, d -> new LongOpenHashSet()).add(chunk);
+            }
             back.add(chunk);
         }
         data.edited();
         hooks.dirty();
         if (!back.isEmpty()) {
+            trimForce(owner, Map.of(dim, back));
             after(tenant, owner, Map.of(dim, back));
             hooks.plotMoved(tenant, owner, l.getString("name"), back.size(), -1);
         }
@@ -1244,7 +1425,7 @@ public final class ClaimService {
             int n = 0;
             for (String dim : data.dimensions()) {
                 LongList mine = new LongArrayList();
-                for (Claim c : data.claims(dim).values()) if (c.team().equals(land.id) && !c.releasing()) mine.add(c.pos());
+                for (Claim c : data.claims(dim).values()) if (c.team().equals(land.id) && !c.releasing() && leaseOf(land.id, dim, c.pos()) == null) mine.add(c.pos());
                 if (!mine.isEmpty()) n += release(null, land.id, dim, mine, true).done;
             }
             land.idleWarned = false;
@@ -1271,10 +1452,10 @@ public final class ClaimService {
     /** Слияние: вся земля и добавка уходящей команды переходит принимающей. Отмена в течение 30 секунд возвращает. */
     public void merged(UUID from, UUID into) {
         TeamLand src = data.land(from);
-        int bc = src == null ? 0 : src.bonusClaims, bf = src == null ? 0 : src.bonusForce;
+        int bc = src == null ? 0 : src.bonusClaims, bf = src == null ? 0 : src.bonusForce, forced = data.forced(from);
         ClaimData.PlotSnapshot fromPlots = data.plotSnapshot(from), intoPlots = data.plotSnapshot(into);
         var moved = data.transfer(from, into);
-        merges.put(from, new Merge(into, moved, bc, bf, fromPlots, intoPlots));
+        merges.put(from, new Merge(into, moved, bc, bf, fromPlots, intoPlots, moveLeases(from, into, true), forced, trimForce(into, moved)));
         TeamLand dst = data.landOrCreate(into);
         if (dst.claimed() > limits(into).claims && dst.overSince == 0) dst.overSince = clock.getAsLong();
         after(from, into, moved);
@@ -1283,12 +1464,17 @@ public final class ClaimService {
     public void mergeUndone(UUID from, UUID into) {
         Merge m = merges.remove(from);
         if (m == null || !m.into.equals(into)) return;
+        Map<String, LongSet> own = new LinkedHashMap<>();
+        m.chunks.forEach((dim, list) -> own.put(dim, new it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet(list)));
+        undoLeases(m, from, into, own);
         Map<String, LongList> back = new LinkedHashMap<>();
-        for (Map.Entry<String, LongList> e : m.chunks.entrySet()) {
+        for (Map.Entry<String, LongSet> e : own.entrySet()) {
             for (long chunk : e.getValue()) {
                 // чанк, который за эти 30 секунд освободили и заняла третья команда, остаётся у неё (перепроверка 18.11, пункт 11)
                 if (!into.equals(data.owner(e.getKey(), chunk))) continue;
                 data.reassign(e.getKey(), chunk, from);
+                // номер участка объединённой команды не годится, прежние вернёт снимок
+                data.clearPlot(e.getKey(), chunk);
                 back.computeIfAbsent(e.getKey(), d -> new LongArrayList()).add(chunk);
             }
         }
@@ -1301,9 +1487,55 @@ public final class ClaimService {
         dst.bonusForce -= m.bonusForce;
         src.bonusClaims += m.bonusClaims;
         src.bonusForce += m.bonusForce;
+        // прогрузка, которую сняло слияние, снова горит, но не больше, чем её было
+        m.unforced.forEach((dim, list) -> {
+            for (long chunk : list) {
+                Claim c = data.get(dim, chunk);
+                if (c != null && c.team().equals(from) && data.forced(from) < m.forced) data.setForce(c, true);
+            }
+        });
         after(into, from, back);
         // пересчёт принимающей и в измерениях, откуда ничего не вернулось: её участки тоже вернулись
         for (String dim : m.intoPlots.chunks().keySet()) if (!back.containsKey(dim)) plots(into, dim);
+    }
+
+    /**
+     * Аренды как до слияния. {@code own}, земля уходящей команды, при этом уточняется: аренда, которая кончилась за эти
+     * секунды, уже вернула участок объединённой команде, и он того, чьим был до слияния; а участок, сданный за эти секунды,
+     * возвращается той из двух команд, чья это земля.
+     */
+    private void undoLeases(Merge m, UUID from, UUID into, Map<String, LongSet> own) {
+        for (MovedLease x : m.leases) {
+            UUID owner = x.before.getUUID("owner");
+            boolean live = false;
+            for (int i = 0; i < data.leases().size(); i++) live |= data.leases().get(i) == x.live;
+            if (live) {
+                x.live.putUUID("owner", owner);
+                x.live.putUUID("tenant", x.before.getUUID("tenant"));
+            } else if (x.live.getUUID("owner").equals(x.live.getUUID("tenant"))) {
+                data.leases().add(x.before);
+            } else {
+                LongSet mine = own.computeIfAbsent(x.before.getString("dim"), d -> new it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet());
+                for (long chunk : x.before.getLongArray("chunks")) {
+                    if (owner.equals(from)) mine.add(chunk);
+                    else mine.remove(chunk);
+                }
+            }
+        }
+        for (net.minecraft.nbt.CompoundTag l : leases(into)) {
+            LongSet mine = own.get(l.getString("dim"));
+            if (mine == null || !l.getUUID("owner").equals(into) || l.getUUID("tenant").equals(from)) continue;
+            LongList theirs = new LongArrayList(), ours = new LongArrayList();
+            for (long chunk : l.getLongArray("chunks")) (mine.contains(chunk) ? theirs : ours).add(chunk);
+            if (theirs.isEmpty()) continue;
+            if (!ours.isEmpty()) {
+                net.minecraft.nbt.CompoundTag rest = l.copy();
+                rest.putLongArray("chunks", ours.toLongArray());
+                data.leases().add(rest);
+            }
+            l.putUUID("owner", from);
+            l.putLongArray("chunks", theirs.toLongArray());
+        }
     }
 
     /** Участок принимающей, появившийся после слияния (номер не меньше снимка): это перенесённые участки уходящей, их убираем. */

@@ -6,7 +6,7 @@ import works.repka.ryscore.team.TeamsApi;
 /**
  * События команд (план, раздел 8): вступивший с личной землёй получает вопрос «Отдать команде?» (макет 45); ушедший может
  * забрать чанки, которые принёс; слияние переносит землю (предпросмотр говорит, хватит ли лимита) и отменяется вместе со
- * слиянием; распад освобождает землю с отсчётом 7 дней. Любая перемена поднимает версию прав.
+ * слиянием; распад освобождает землю с отсчётом 7 дней, и всё это время бывшие участники ею пользуются. Любая перемена поднимает версию прав.
  */
 public final class TeamHooks implements TeamsApi.Listener {
     @Override
@@ -37,7 +37,10 @@ public final class TeamHooks implements TeamsApi.Listener {
     public void onDisbanded(UUID team) {
         ClaimSync.accessChanged();
         String name = Membership.disbanded(team);
-        if (ClaimsServer.running()) ClaimsServer.service().disbanded(team, name != null ? name : Commands.teamName(ClaimsServer.service(), team).getString());
+        if (ClaimsServer.running()) {
+            ClaimsServer.service().disbanded(team, name != null ? name : Commands.teamName(ClaimsServer.service(), team).getString());
+            Membership.landLeaves(team);
+        }
         ClaimsServer.loaderDirty();
     }
 

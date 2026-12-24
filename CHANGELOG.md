@@ -1,5 +1,18 @@
 # Изменения RYSClaims
 
+## 0.2.15 (24.12.2026)
+
+- Сданный участок всегда возвращается хозяину. Раньше он оставался у чужой команды, если арендатор отдал ей личную землю или слился с ней. Распустил команду, и снятые в аренду участки возвращаются сразу.
+- Если распалась команда хозяина, участок после аренды освобождается через неделю, а не закрыт навсегда. Вернул команду за эту неделю, участок остаётся её.
+- Команду распустили: бывшие участники ещё неделю, пока земля освобождается, пользуются ею как раньше: открывают, ломают и строят. Занимать, освобождать и менять права уже нельзя, чужие по-прежнему не войдут. Срок написан в чате при роспуске и при следующем входе.
+- Аренда переживает слияние команд и его отмену: участок вернётся той команде, чьим был.
+- Полученная земля больше не даёт прогрузки сверх лимита: на чанках, которые не влезли, прогрузка выключается, а сама земля остаётся. В ленте команды об этом строка. Отмена слияния возвращает прогрузку.
+- EN: A leased plot always returns to its owner. Before, it stayed with another team if the tenant gave that team their personal land or merged with it. Disband a team, and the plots it rents return at once.
+- EN: If the owner's team is gone, the plot is released a week after the lease instead of staying locked forever. Restore the team within that week, and the plot stays its own.
+- EN: When a team is disbanded, its former members keep using its land for the week it takes to be released: they open, break and build as before. They can't claim, release or change rights there, and strangers still stay out. The chat tells the deadline when the team is disbanded and at the next login.
+- EN: A lease survives a merge of teams and its undo: the plot returns to the team it belonged to.
+- EN: Land you receive no longer brings force loading over the limit: chunks that do not fit stop loading, the land itself stays, and the team feed says so. Undoing a merge brings the loading back.
+
 ## 0.2.14 (24.12.2026)
 
 - Земля называется землёй: слой карты теперь «Земля», а режим, в котором занимают чанки, «Занять». Участок это только кусок земли со своим именем.

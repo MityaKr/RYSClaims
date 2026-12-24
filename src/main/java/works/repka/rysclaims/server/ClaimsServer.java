@@ -254,6 +254,11 @@ public final class ClaimsServer {
         }
 
         @Override
+        public void forceTrimmed(UUID team, int count) {
+            Feed.post(team, Msg.t("feed.force_limit", "The force loading limit is full: force loading is off on %s chunks of the new land", count), true);
+        }
+
+        @Override
         public void plotsChanged(UUID team, java.util.List<works.repka.rysclaims.data.Plots.Event> events) {
             ClaimSync.landChanged(team);
             Feed.plots(team, events);

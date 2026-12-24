@@ -77,7 +77,7 @@ public final class PlotDeals {
 
     /** Строка ленты обеим командам. */
     static void feed(ClaimService s, UUID from, UUID to, String name, int count, int days) {
-        Component fromName = Commands.teamName(s, from), toName = Commands.teamName(s, to);
+        Component fromName = Membership.name(s, from), toName = Membership.name(s, to);
         if (days < 0) {
             Feed.post(to, Component.translatableWithFallback("rysclaims.feed.lease.back", "Lease over: plot %s (%s chunks) returned from %s", name, count, fromName), false);
             Feed.post(from, Component.translatableWithFallback("rysclaims.feed.lease.gone", "Lease over: plot %s (%s chunks) returned to %s", name, count, toName), false);

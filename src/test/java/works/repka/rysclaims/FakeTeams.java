@@ -95,6 +95,6 @@ public final class FakeTeams implements Teams {
     @Override
     public @Nullable UUID leader(UUID team) {
         List<UUID> m = members.get(team);
-        return m == null ? team : m.get(0);
+        return m == null ? team : m.isEmpty() ? null : m.get(0);
     }
 }

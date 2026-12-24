@@ -42,6 +42,24 @@ public final class Membership {
      */
     static void login(ServerPlayer p) {
         ask(p.getUUID());
+        ClaimService s = ClaimsServer.service();
+        s.leavingLand(p.getUUID(), true).forEach((team, days) -> landLeaves(s, p, team, days));
+    }
+
+    /** Команда распалась: каждому бывшему участнику в сети, сколько ещё земля открыта для него. Остальные узнают при входе. */
+    static void landLeaves(UUID team) {
+        ClaimService s = ClaimsServer.service();
+        MinecraftServer server = ClaimsServer.server();
+        if (server == null) return;
+        for (UUID id : s.formerMembers(team)) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            Integer days = p == null ? null : s.leavingLand(id, false).get(team);
+            if (days != null) landLeaves(s, p, team, days);
+        }
+    }
+
+    private static void landLeaves(ClaimService s, ServerPlayer p, UUID team, int days) {
+        p.sendSystemMessage(Msg.t("gone.land", "The land of %s will be free in %s days: take your things by then, or claim it again after that", name(s, team), days));
     }
 
     private static void ask(UUID player) {
@@ -72,6 +90,7 @@ public final class Membership {
         if (!ClaimsServer.running() || team.equals(player)) return;
         ClaimService s = ClaimsServer.service();
         NAMES.put(team, Commands.teamName(s, team).getString());
+        s.left(team, player);
         int n = 0;
         for (var l : s.broughtBy(team, player).values()) n += l.size();
         if (n == 0) return;
@@ -86,12 +105,22 @@ public final class Membership {
     static String disbanded(UUID team) {
         ASK.removeIf(a -> a[0].equals(team));
         LEFT.values().removeIf(l -> l.team().equals(team));
-        return NAMES.remove(team);
+        return NAMES.get(team);
+    }
+
+    /** Имя команды для ленты: распавшуюся в этом тике или на этой неделе RYSTeams уже не знает. */
+    static Component name(ClaimService s, UUID team) {
+        String gone = NAMES.get(team);
+        if (gone == null) gone = s.disbandedName(team);
+        return gone == null ? Commands.teamName(s, team) : Component.literal(gone);
     }
 
     /** Конец тика: отложенные вопросы уходят игрокам. */
     static void flush() {
-        if (!NAMES.isEmpty()) NAMES.clear();
+        if (!NAMES.isEmpty()) {
+            NAMES.clear();
+            if (ClaimsServer.running()) ClaimsServer.service().forgetLeaving();
+        }
         if (ASK.isEmpty()) return;
         java.util.List<UUID[]> list = new java.util.ArrayList<>(ASK);
         ASK.clear();

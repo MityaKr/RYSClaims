@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *                  machineNames, legacy?, plots: [ { id, name, dim } ], nextPlot } }
  * claims: { измерение: [ { pos, team, by?, brought?, at, plot, force, releaseAt } ] }
  * players: { uuid: { bonusClaims, bonusForce } }
- * archive: [ … ]                     распавшиеся команды (0.2), хранится как есть
+ * archive: [ { team, name, at, chunks, members?: [ { id, role, told? } ] } ]   распавшиеся команды (0.2; members с 0.2.15)
  * leases: [ { owner, tenant, dim, chunks, until, name } ]   участки в аренде (0.0.42)
  * </pre>
  */
@@ -370,9 +370,21 @@ public final class ClaimData {
         return leases;
     }
 
-    /** Убирает из архива записи старше {@code border} (мс от эпохи). */
+    /**
+     * Убирает из архива записи старше {@code border} (мс от эпохи). Запись команды, чей участок ещё в аренде или чья земля
+     * ещё освобождается, ждёт: по ней видно, что хозяина больше нет и кому земля пока открыта.
+     */
     public boolean pruneArchive(long border) {
-        return archive.removeIf(t -> t instanceof CompoundTag c && c.getLong("at") < border);
+        return archive.removeIf(t -> t instanceof CompoundTag c && c.getLong("at") < border && !(c.hasUUID("team") && waits(c.getUUID("team"))));
+    }
+
+    /** Сдан ли участок команды или освобождается ли ещё её земля. */
+    private boolean waits(UUID team) {
+        for (Tag t : leases) if (t instanceof CompoundTag l && l.hasUUID("owner") && l.getUUID("owner").equals(team)) return true;
+        for (Long2ObjectOpenHashMap<Claim> dim : dims.values()) {
+            for (Claim c : dim.values()) if (c.team.equals(team) && c.releasing()) return true;
+        }
+        return false;
     }
 
     /** Отмечает правку земли игроком или оператором (не переездом). */

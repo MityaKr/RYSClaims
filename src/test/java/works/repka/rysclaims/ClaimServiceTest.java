@@ -581,6 +581,338 @@ class ClaimServiceTest {
         assertEquals(1, service.release(ALLY, OTHER, OW, one(0, 0), false).done, "своё теперь можно освобождать");
     }
 
+    static final UUID THIRD = UUID.fromString("00000000-0000-0000-0000-0000000000cc");
+    static final UUID TENANT = UUID.fromString("00000000-0000-0000-0000-000000000006");
+
+    /** TEAM занимает девять чанков и сдаёт их {@code tenant} на {@code days} дней. */
+    private LongList lend(UUID tenant, int days) {
+        LongList plot = Chunks.square(0, 0, 1);
+        service.claim(LEADER, TEAM, OW, plot, false);
+        assertEquals(9, service.handOver(TEAM, tenant, OW, plot, now + days * 86_400_000L, "Ферма"));
+        return plot;
+    }
+
+    private void leaseEnds(int days) {
+        now += days * 86_400_000L + 1;
+        service.leaseTick();
+    }
+
+    private int owned(UUID team, LongList chunks) {
+        int n = 0;
+        for (long c : chunks) if (team.equals(data.owner(OW, c))) n++;
+        return n;
+    }
+
+    /** Арендатор вступил в другую команду и отдал ей личную землю: срок аренды идёт у команды, участок вернётся хозяину. */
+    @Test
+    void leaseFollowsPersonalLand() {
+        LongList plot = lend(TENANT, 7);
+        service.claim(TENANT, TENANT, OW, one(40, 40), false);
+        teams.join(OTHER, TENANT, "member");
+        assertTrue(service.joined(OTHER, TENANT));
+        assertEquals(9, owned(OTHER, plot));
+        assertEquals(0, service.release(ALLY, OTHER, OW, plot, false).done, "чужое не освободить");
+        assertEquals(0, service.handOver(OTHER, STRANGER, OW, plot, 0, ""), "и не передать");
+        assertEquals(1, service.broughtBy(OTHER, TENANT).get(OW).size(), "снятое в аренду личным не станет");
+        leaseEnds(7);
+        assertEquals(9, owned(TEAM, plot));
+        assertTrue(service.leases(TEAM).isEmpty());
+    }
+
+    /** Арендатор вступил к самому хозяину: участок дома, аренды больше нет. */
+    @Test
+    void leaseEndsWhenTenantJoinsOwner() {
+        LongList plot = lend(TENANT, 7);
+        teams.join(TEAM, TENANT, "member");
+        assertTrue(service.joined(TEAM, TENANT));
+        assertEquals(9, owned(TEAM, plot));
+        assertTrue(service.leases(TEAM).isEmpty());
+        assertTrue(service.broughtBy(TEAM, TENANT).isEmpty(), "земля команды, игрок её не приносил");
+    }
+
+    @Test
+    void leaseSurvivesTenantMerge() {
+        LongList plot = lend(OTHER, 7);
+        service.merged(OTHER, THIRD);
+        assertEquals(0, service.release(null, THIRD, OW, plot, false).done);
+        leaseEnds(7);
+        assertEquals(9, owned(TEAM, plot));
+    }
+
+    @Test
+    void leaseSurvivesOwnerMerge() {
+        LongList plot = lend(OTHER, 7);
+        service.merged(TEAM, THIRD);
+        leaseEnds(7);
+        assertEquals(9, owned(THIRD, plot));
+    }
+
+    /** Отмена слияния: аренда снова между прежними командами, кто бы ни влился. */
+    @Test
+    void mergeUndoRestoresLeases() {
+        LongList plot = lend(OTHER, 7);
+        service.merged(OTHER, THIRD);
+        service.mergeUndone(OTHER, THIRD);
+        assertEquals(9, owned(OTHER, plot));
+        service.merged(TEAM, THIRD);
+        service.mergeUndone(TEAM, THIRD);
+        // хозяин и арендатор слились друг с другом и передумали
+        service.merged(TEAM, OTHER);
+        assertTrue(service.leases(OTHER).isEmpty(), "своя земля не аренда");
+        service.mergeUndone(TEAM, OTHER);
+        assertEquals(1, service.leases(TEAM).size());
+        service.merged(OTHER, TEAM);
+        service.mergeUndone(OTHER, TEAM);
+        assertEquals(9, owned(OTHER, plot), "до срока участок у арендатора");
+        leaseEnds(7);
+        assertEquals(9, owned(TEAM, plot));
+        assertTrue(data.leases().isEmpty());
+    }
+
+    /** Аренда кончилась за те 30 секунд, пока слияние можно отменить: участок у того, чьим был. */
+    @Test
+    void leaseEndsBeforeMergeUndo() {
+        LongList plot = lend(OTHER, 7);
+        service.merged(TEAM, THIRD);
+        leaseEnds(7);
+        assertEquals(9, owned(THIRD, plot));
+        service.mergeUndone(TEAM, THIRD);
+        assertEquals(9, owned(TEAM, plot), "хозяин вливался: участок ушёл с ним обратно");
+
+        assertEquals(9, service.handOver(TEAM, OTHER, OW, plot, now + 86_400_000L, ""));
+        service.merged(OTHER, TEAM);
+        assertEquals(9, owned(TEAM, plot));
+        service.mergeUndone(OTHER, TEAM);
+        leaseEnds(1);
+        assertEquals(9, owned(TEAM, plot));
+
+        assertEquals(9, service.handOver(TEAM, THIRD, OW, plot, now + 86_400_000L, ""));
+        service.merged(THIRD, OTHER);
+        leaseEnds(1);
+        service.mergeUndone(THIRD, OTHER);
+        assertEquals(9, owned(TEAM, plot), "вливался арендатор: участок остаётся у хозяина");
+    }
+
+    /** Участок, который сдали за те же 30 секунд, после отмены слияния вернётся той команде, чья это земля. */
+    @Test
+    void leaseMadeBeforeMergeUndo() {
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        service.claim(ALLY, OTHER, OW, one(1, 0), false);
+        service.merged(OTHER, TEAM);
+        LongList both = new LongArrayList(new long[] {Chunks.pack(0, 0), Chunks.pack(1, 0)});
+        assertEquals(2, service.handOver(TEAM, THIRD, OW, both, now + 86_400_000L, ""));
+        service.mergeUndone(OTHER, TEAM);
+        assertEquals(2, owned(THIRD, both));
+        leaseEnds(1);
+        assertEquals(TEAM, data.owner(OW, Chunks.pack(0, 0)));
+        assertEquals(OTHER, data.owner(OW, Chunks.pack(1, 0)));
+    }
+
+    /** Арендатор распустил команду: участок сразу у хозяина и не освобождается. */
+    @Test
+    void tenantDisbands() {
+        LongList plot = lend(OTHER, 30);
+        service.disbanded(OTHER, "Other");
+        assertEquals(9, owned(TEAM, plot));
+        assertEquals(0, service.releasing(TEAM)[0]);
+        now += ClaimService.WEEK_MS + 1;
+        service.tick();
+        assertEquals(9, owned(TEAM, plot));
+    }
+
+    /** Хозяин распустил команду, пока участок сдан: до срока он у арендатора, потом освобождается через неделю, а не навсегда закрыт. */
+    @Test
+    void ownerDisbands() {
+        LongList plot = lend(OTHER, 30);
+        service.disbanded(TEAM, "Team");
+        now += 20L * 86_400_000L;
+        service.overLimitTick();
+        assertEquals(9, owned(OTHER, plot));
+        leaseEnds(10);
+        assertEquals(9, owned(TEAM, plot));
+        assertEquals(9, service.releasing(TEAM)[0]);
+        service.tick();
+        assertEquals(9, owned(TEAM, plot), "неделя ещё идёт");
+        service.overLimitTick();
+        assertEquals(1, data.archive().size(), "запись архива ждёт конца отсчёта");
+        now += ClaimService.WEEK_MS + 1;
+        service.tick();
+        assertEquals(0, owned(TEAM, plot));
+        service.overLimitTick();
+        assertTrue(data.archive().isEmpty(), "запись архива больше не нужна");
+    }
+
+    /** Роспуск как в RYSTeams: лидер уходит первым, на каждого {@code onLeft}, потом {@code onDisbanded}. */
+    private void disband(UUID team, UUID... order) {
+        for (UUID p : order) {
+            teams.leave(p);
+            service.left(team, p);
+        }
+        service.disbanded(team, "Team");
+    }
+
+    /** Автор 24.12: бывшие участники всю неделю пользуются землёй, но не управляют ею; исключённый раньше и чужой нет. */
+    @Test
+    void formerMembersKeepAccess() {
+        UUID kicked = UUID.fromString("00000000-0000-0000-0000-000000000007");
+        teams.join(TEAM, kicked, "member");
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        long chunk = Chunks.pack(0, 0);
+        boolean guestBuilds = service.can(GUEST, OW, chunk, Rights.Action.BUILD);
+        teams.leave(kicked);
+        service.left(TEAM, kicked);
+        disband(TEAM, LEADER, MEMBER, GUEST);
+
+        for (int restart = 0; restart < 2; restart++) {
+            for (UUID who : List.of(LEADER, MEMBER)) {
+                for (Rights.Action a : Rights.Action.values()) assertTrue(service.can(who, OW, chunk, a), who + " " + a);
+                assertEquals(0, service.release(who, TEAM, OW, one(0, 0), false).done, "освобождать нельзя");
+                assertEquals(-1, service.keep(who, TEAM, false), "и оставлять тоже");
+                assertEquals(0, service.load(who, TEAM, OW, one(0, 0), true, false).done);
+                assertEquals(0, service.claim(who, who, OW, one(0, 0), false).done, "занять себе до срока нельзя");
+                assertFalse(service.editsRights(who, TEAM, false), "права не меняет");
+            }
+            assertEquals(guestBuilds, service.can(GUEST, OW, chunk, Rights.Action.BUILD), "гость остался гостем");
+            assertEquals(Rights.Relation.OTHER, service.relation(kicked, TEAM), "исключён до роспуска");
+            assertFalse(service.can(STRANGER, OW, chunk, Rights.Action.OPEN));
+            // перезапуск сервера: состав читается из файла
+            ClaimData read = ClaimData.load(data.save(), settings.defaultRights);
+            data = read;
+            service = new ClaimService(read, () -> settings, teams, () -> now, new ClaimService.Hooks() {});
+        }
+        now += ClaimService.WEEK_MS + 1;
+        service.tick();
+        assertNull(data.owner(OW, chunk));
+        service.overLimitTick();
+        assertEquals(Rights.Relation.OTHER, service.relation(MEMBER, TEAM), "отсчёт кончился");
+        assertEquals(1, service.claim(MEMBER, MEMBER, OW, one(0, 0), false).done, "теперь землю можно занять");
+    }
+
+    /** Команда вернулась из архива: доступ снова только по составу команды. */
+    @Test
+    void restoredTeamDropsFormerMembers() {
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        disband(TEAM, LEADER, MEMBER, GUEST);
+        assertEquals(Rights.Relation.TEAM, service.relation(MEMBER, TEAM));
+        teams.join(TEAM, LEADER, "leader");
+        assertEquals(1, service.restored(TEAM));
+        assertEquals(Rights.Relation.TEAM, service.relation(LEADER, TEAM));
+        assertEquals(Rights.Relation.OTHER, service.relation(MEMBER, TEAM), "он ушёл в другую команду и не вернулся");
+        assertTrue(service.formerMembers(TEAM).isEmpty());
+    }
+
+    /** Строка о сроке: при роспуске и один раз при следующем входе, тоже после перезапуска. */
+    @Test
+    void formerMembersAreTold() {
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        disband(TEAM, LEADER, MEMBER, GUEST);
+        assertEquals(java.util.Set.of(LEADER, MEMBER, GUEST), service.formerMembers(TEAM));
+        assertEquals(java.util.Map.of(TEAM, 7), service.leavingLand(MEMBER, false));
+        now += 2L * 86_400_000L;
+        assertEquals(java.util.Map.of(TEAM, 5), service.leavingLand(MEMBER, true));
+        assertTrue(service.leavingLand(MEMBER, true).isEmpty(), "второй раз не говорим");
+        ClaimService again = new ClaimService(ClaimData.load(data.save(), settings.defaultRights), () -> settings, teams, () -> now, new ClaimService.Hooks() {});
+        assertTrue(again.leavingLand(MEMBER, true).isEmpty());
+        assertEquals(java.util.Map.of(TEAM, 5), again.leavingLand(LEADER, true));
+        assertTrue(service.leavingLand(STRANGER, true).isEmpty());
+    }
+
+    /** Файл 0.2.14: в записи архива нет состава, она читается, земля закрыта, как и была. */
+    @Test
+    void archiveWithoutMembers() {
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        disband(TEAM, LEADER, MEMBER, GUEST);
+        ((net.minecraft.nbt.CompoundTag) data.archive().get(0)).remove("members");
+        ClaimService old = new ClaimService(ClaimData.load(data.save(), settings.defaultRights), () -> settings, teams, () -> now, new ClaimService.Hooks() {});
+        assertEquals(Rights.Relation.OTHER, old.relation(MEMBER, TEAM));
+        assertTrue(old.leavingLand(MEMBER, true).isEmpty());
+        assertEquals(1, old.restored(TEAM));
+    }
+
+    /** Команда хозяина вернулась из архива раньше, чем земля освободилась: вернувшийся из аренды участок тоже её. */
+    @Test
+    void ownerRestoredAfterLease() {
+        LongList plot = lend(OTHER, 2);
+        service.disbanded(TEAM, "Team");
+        leaseEnds(2);
+        assertEquals(9, service.releasing(TEAM)[0]);
+        assertEquals(9, service.restored(TEAM));
+        now += ClaimService.WEEK_MS * 2;
+        service.tick();
+        assertEquals(9, owned(TEAM, plot));
+    }
+
+    /** Земля сверх лимита и простой команды: своё освобождается, снятое в аренду ждёт срока. */
+    @Test
+    void overLimitAndIdleKeepLeased() {
+        LongList plot = lend(OTHER, 60);
+        service.claim(ALLY, OTHER, OW, Chunks.square(20, 20, 1), false);
+        settings.claimsPerTeam = 5;
+        service.merged(THIRD, OTHER);
+        now += ClaimService.WEEK_MS + 1;
+        service.overLimitTick();
+        assertEquals(9, service.releasing(OTHER)[0], "только своё");
+        for (long c : plot) assertFalse(data.get(OW, c).releasing());
+        settings.idleUnclaimDays = 1;
+        service.idleTick();
+        now += 2L * 86_400_000L;
+        service.idleTick();
+        for (long c : plot) assertFalse(data.get(OW, c).releasing());
+        settings.idleUnclaimDays = 0;
+    }
+
+    /** Лимит прогрузки не обойти передачей, арендой, личной землёй и слиянием: лишняя снимается, земля остаётся. */
+    @Test
+    void receivedLandKeepsForceLimit() {
+        settings.forcePerTeam = 4;
+        settings.forcePerMember = 0;
+        LongList mine = Chunks.square(0, 0, 1), theirs = Chunks.square(20, 20, 1), own = Chunks.square(40, 40, 1);
+        service.claim(LEADER, TEAM, OW, mine, false);
+        service.claim(ALLY, OTHER, OW, theirs, false);
+        assertEquals(4, service.load(LEADER, TEAM, OW, mine, true, false).done);
+        assertEquals(2, service.load(ALLY, OTHER, OW, new LongArrayList(theirs.subList(0, 2)), true, false).done);
+        // передача: у получателя было место на две
+        assertEquals(9, service.handOver(TEAM, OTHER, OW, mine, now + 86_400_000L, ""));
+        assertEquals(4, data.forced(OTHER));
+        assertEquals(0, data.forced(TEAM));
+        assertEquals(9, owned(OTHER, mine), "земля на месте");
+        for (long c : theirs.subList(0, 2)) assertTrue(data.get(OW, c).force(), "своя прогрузка получателя не тронута");
+        // возврат из аренды: хозяин за это время занял лимит
+        service.claim(LEADER, TEAM, OW, own, false);
+        assertEquals(4, service.load(LEADER, TEAM, OW, own, true, false).done);
+        leaseEnds(1);
+        assertEquals(9, owned(TEAM, mine));
+        assertEquals(4, data.forced(TEAM));
+        // личная земля
+        LongList personal = Chunks.square(60, 60, 1);
+        service.claim(TENANT, TENANT, OW, personal, false);
+        assertEquals(4, service.load(TENANT, TENANT, OW, personal, true, false).done);
+        teams.join(TEAM, TENANT, "member");
+        assertTrue(service.joined(TEAM, TENANT));
+        assertEquals(4, data.forced(TEAM));
+        assertEquals(9, owned(TEAM, personal));
+    }
+
+    /** Слияние снимает лишнюю прогрузку, отмена возвращает её, но не больше, чем было. */
+    @Test
+    void mergeForceLimitAndUndo() {
+        settings.forcePerTeam = 4;
+        settings.forcePerMember = 0;
+        LongList mine = Chunks.square(0, 0, 1), theirs = Chunks.square(20, 20, 1);
+        service.claim(LEADER, TEAM, OW, mine, false);
+        service.claim(ALLY, OTHER, OW, theirs, false);
+        service.load(LEADER, TEAM, OW, mine, true, false);
+        service.load(ALLY, OTHER, OW, theirs, true, false);
+        service.merged(OTHER, TEAM);
+        assertEquals(4, data.forced(TEAM));
+        assertEquals(9, owned(TEAM, theirs));
+        for (long c : mine.subList(0, 4)) assertTrue(data.get(OW, c).force(), "своя прогрузка принимающей не тронута");
+        service.mergeUndone(OTHER, TEAM);
+        assertEquals(4, data.forced(TEAM));
+        assertEquals(4, data.forced(OTHER));
+        for (long c : theirs.subList(0, 4)) assertTrue(data.get(OW, c).force());
+    }
+
     /** Буфер: чужая команда не занимает ближе N чанков, оператор может, своя земля буфера не держит. */
     @Test
     void bufferKeepsStrangersAway() {
