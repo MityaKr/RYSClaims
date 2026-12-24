@@ -7,7 +7,7 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 import works.repka.ryscore.map.MapApi;
 
-/** Перетаскивание карты средней кнопкой в режиме «Приват»: взятый блок держится под курсором при любом масштабе. */
+/** Перетаскивание карты средней кнопкой в режиме «Занять»: взятый блок держится под курсором при любом масштабе. */
 class MapGrabTest {
     /** Полотно как у окна карты: центр в середине полной ширины, а width() это видимая часть без правой панели. */
     private static final class Canvas implements MapApi.Surface {

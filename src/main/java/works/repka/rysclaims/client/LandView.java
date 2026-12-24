@@ -58,7 +58,7 @@ public final class LandView {
         void close();
     }
 
-    /** {@code WINDOW}: своё окно с шапкой; {@code TAB}: вкладка «Земля» окна карты (без сетки); {@code MODE}: режим «Приват». */
+    /** {@code WINDOW}: своё окно с шапкой; {@code TAB}: вкладка «Земля» окна карты (без сетки); {@code MODE}: режим «Занять». */
     enum Kind { WINDOW, TAB, MODE }
 
     static final int W = 600, H = 364, HEADER = 28, BAR = 26, PANEL = 180, TOOL = 15;
@@ -81,7 +81,7 @@ public final class LandView {
     Kit.Hits hits = new Kit.Hits();
     final Kind kind;
     private final Host host;
-    /** Полотно окна карты в режиме «Приват»; null: своё полотно. */
+    /** Полотно окна карты в режиме «Занять»; null: своё полотно. */
     MapApi.@Nullable Surface surface;
     private int screenW, screenH;
     private final Kit.Dropdown presetDrop = new Kit.Dropdown();
@@ -699,7 +699,15 @@ public final class LandView {
         y += 34;
 
         // итог выделения
-        Kit.caps(g, t, Words.t("panel.selected"), x, y + 3, 11, 0.44f);
+        String selected = Words.t("panel.selected");
+        Kit.caps(g, t, selected, x, y + 3, 11, 0.44f);
+        if (right) {
+            // кнопки мыши, Ctrl и колесо под значком «i»: в панели остаётся одна строка (разбор 24.12, А11)
+            int ix = x + Math.round(Kit.capsWidth(selected, 11, 0.44f)) + 3;
+            boolean hot = Kit.over(mx, my, ix - 2, y - 3, 11, 11);
+            Draw.info(g, ix, y - 0.5f, 7, hot ? t.c("text.primary") : t.c("text.muted"));
+            if (hot) tip = List.of(Words.t(kind == Kind.MODE ? "panel.keys.map" : "panel.keys"));
+        }
         if (s.total > 0) {
             String size = s.total == (s.maxX - s.minX + 1) * (s.maxZ - s.minZ + 1)
                 ? Words.t("panel.size", s.maxX - s.minX + 1, s.maxZ - s.minZ + 1) : Words.chunks(s.total);
@@ -712,7 +720,11 @@ public final class LandView {
         if (!right) {
             y = callout(g, t, x, y, w, Words.t(h.solo() ? "panel.no_right.solo" : "panel.no_right"));
         } else if (s.total == 0) {
-            y = callout(g, t, x, y, w, Words.t(kind == Kind.MODE ? "panel.hint.map" : "panel.hint"));
+            for (String line : Draw.wrapLabel(Words.t(kind == Kind.MODE ? "panel.hint.map" : "panel.hint"), w, 11.5f, Weight.REGULAR, 2)) {
+                Draw.label(g, line, x, y + 4, 11.5f, Weight.REGULAR, t.c("text.secondary"));
+                y += 8;
+            }
+            y += 4;
         } else {
             switch (tool) {
                 case CLAIM -> {
@@ -2195,9 +2207,9 @@ public final class LandView {
         }
     }
 
-    // ---- окно карты RYSMap: режим «Приват» и вкладка «Земля» (этап З7) ----
+    // ---- окно карты RYSMap: режим «Занять» и вкладка «Земля» (этап З7) ----
 
-    /** «Занять на карте»: у вкладки окна карты это режим «Приват», у своего окна «Сетка». */
+    /** «Занять на карте»: у вкладки окна карты это режим «Занять», у своего окна «Сетка». */
     private void claimMore() {
         if (kind == Kind.TAB) MapApi.get().openMode(LandMap.MODE, null);
         else setPage(Page.GRID);

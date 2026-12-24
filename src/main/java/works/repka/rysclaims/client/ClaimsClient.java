@@ -60,7 +60,7 @@ public final class ClaimsClient {
                 .tile(0xFFD9714F).icon(Icons.Shape.SHIELD).key(OPEN).order(21).action(LandScreen::open).register()));
         }
         LandLayer.register();
-        // земля внутри окна карты: режим «Приват» и вкладка «Земля» (З7, ядро 1.12)
+        // земля внутри окна карты: режим «Занять» и вкладка «Земля» (З7, ядро 1.12)
         LandMap.register();
         // сводка «Земля» на экране команды RYSTeams (план, раздел 8, строка «Экран команды»)
         works.repka.ryscore.team.TeamCards.registerDetailed(ClaimsClient::card);

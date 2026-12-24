@@ -12,7 +12,7 @@ import works.repka.rysclaims.data.Chunks;
 
 /**
  * Своё окно земли (план 13.1, макет {@code 35}): нужно, когда RYSMap нет. С RYSMap земля живёт в окне карты: вкладка
- * «Земля» и режим «Приват» ({@link LandMap}), туда же ведут кнопка панели семьи и клавиша. Вся логика в {@link LandView}.
+ * «Земля» и режим «Занять» ({@link LandMap}), туда же ведут кнопка панели семьи и клавиша. Вся логика в {@link LandView}.
  */
 public final class LandScreen extends KeyedScreen {
     private final LandView view;
@@ -33,7 +33,7 @@ public final class LandScreen extends KeyedScreen {
         Minecraft.getInstance().setScreen(new LandScreen(p.level().dimension(), p.getX(), p.getZ()));
     }
 
-    /** Открыть на чанке (меню карты «Занять чанк»): чанк выделен, инструмент «Занять». С RYSMap это режим «Приват». */
+    /** Открыть на чанке (меню карты «Занять чанк»): чанк выделен, инструмент «Занять». С RYSMap это режим «Занять». */
     public static void open(ResourceKey<Level> dimension, int chunkX, int chunkZ, boolean select) {
         if (select) LandView.selectOne(dimension.location().toString(), chunkX, chunkZ);
         if (LandMap.active()) {

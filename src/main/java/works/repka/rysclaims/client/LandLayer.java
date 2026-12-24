@@ -19,7 +19,7 @@ import works.repka.rysclaims.data.ServerLand;
 import works.repka.rysclaims.net.ClaimsNet;
 
 /**
- * Земля в карте RYSMap через {@code MapApi} ядра (план, раздел 9.3): слой «Участки» (заливка и обводка цветом команды,
+ * Земля в карте RYSMap через {@code MapApi} ядра (план, раздел 9.3): слой «Земля» (заливка и обводка цветом команды,
  * освобождаемое штрихом, прогрузка значком), подсказка чанка (макет {@code 13}), пункт меню «Занять чанк» (открывает окно
  * земли на этом месте), строки под миникартой «чья земля» (порядок 10) и «оператор» (порядок 5). Без RYSMap ядро просто
  * хранит регистрации. Данные берутся из {@link LandCache}; регионы, которые рисует карта, сами попадают в подписку.
@@ -109,7 +109,7 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
 
     @Override
     public @Nullable List<Component> tooltip(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
-        // в режиме «Приват» подсказка своя, а пока тянут выделение, её нет вовсе
+        // в режиме «Занять» подсказка своя, а пока тянут выделение, её нет вовсе
         return LandMap.modeOpen() ? null : lines(id(dimension), chunkX, chunkZ, true);
     }
 
@@ -125,9 +125,6 @@ public final class LandLayer implements MapApi.Layer, MapApi.Areas {
         if (st == null) {
             out.add(Component.translatable("rysclaims.tip.free"));
             out.add(Component.translatable("rysclaims.tip.chunk", cx, cz));
-            if (map && h != null && h.canClaim()) {
-                out.add(Component.translatable("rysclaims.tip.free.claim", Component.translatable("rysclaims.map.mode")));
-            }
             return out;
         }
         boolean own = h != null && st.team().id().equals(h.team());

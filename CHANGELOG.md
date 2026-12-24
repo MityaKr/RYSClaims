@@ -1,5 +1,14 @@
 # Изменения RYSClaims
 
+## 0.2.14 (24.12.2026)
+
+- Земля называется землёй: слой карты теперь «Земля», а режим, в котором занимают чанки, «Занять». Участок это только кусок земли со своим именем.
+- В панели режима одна строка «Тяни по карте, чтобы выделить», кнопки мыши и колесо под значком «i». Подсказка свободной земли короче: чья земля и номер чанка.
+- Нужно ядро RYSCore 1.31.1.
+- EN: Land is called land: the map layer is now "Land", and the mode where you claim chunks is "Claim". A plot is only a piece of land with its own name.
+- EN: The mode's panel has one line, "Drag over the map to select"; mouse buttons and the wheel are under the "i" icon. The tooltip of unclaimed land is shorter.
+- EN: Requires RYSCore 1.31.1.
+
 ## 0.2.13 (24.12.2026)
 
 - Имена как в игре: Незер, Энд. Карточка с числом занятых чанков называется «Земля», а не «Участки».
