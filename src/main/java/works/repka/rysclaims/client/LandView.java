@@ -899,8 +899,17 @@ public final class LandView {
             hits.add(x + w - rw, y, rw, bh, b -> SELECTION.clear());
         }
         int room = w - (SELECTION.isEmpty() ? 0 : rw + 4);
-        if (!right || s.total == 0) {
-            disabled(g, t, x, y, room, bh, Words.t(s.total == 0 ? "action.none" : "action.no_right"));
+        if (s.total == 0) {
+            // что сделать, сказано строкой сверху («Тяни по карте…»), кнопка называет своё действие
+            disabled(g, t, x, y, room, bh, Words.t(switch (tool) {
+                case CLAIM -> "tool.claim";
+                case FORCE -> "button.load.none";
+                case RELEASE -> "tool.release";
+            }));
+            return;
+        }
+        if (!right) {
+            disabled(g, t, x, y, room, bh, Words.t("action.no_right"));
             return;
         }
         switch (tool) {
