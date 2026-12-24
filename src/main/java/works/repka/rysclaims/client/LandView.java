@@ -1500,7 +1500,7 @@ public final class LandView {
             String text = Words.result(res);
             Draw.label(g, Draw.ellipsize(text, w - 160, 11.5f, Weight.REGULAR), x, wy + wh - 13, 11.5f, Weight.REGULAR, res.done() == 0 ? deny(t) : t.c("text.muted"));
         }
-        // «Занять ещё на карте»
+        // «Занять на карте»
         String more = Words.t("plots.claim_more");
         int mw = (int) Kit.buttonWidth(more, 13) + 14;
         Kit.button(g, t, hits, wx + ww - 12 - mw, wy + wh - 24, mw, 17, more, true, mx, my, this::claimMore);
@@ -2197,7 +2197,7 @@ public final class LandView {
 
     // ---- окно карты RYSMap: режим «Приват» и вкладка «Земля» (этап З7) ----
 
-    /** «Занять ещё на карте»: у вкладки окна карты это режим «Приват», у своего окна «Сетка». */
+    /** «Занять на карте»: у вкладки окна карты это режим «Приват», у своего окна «Сетка». */
     private void claimMore() {
         if (kind == Kind.TAB) MapApi.get().openMode(LandMap.MODE, null);
         else setPage(Page.GRID);
