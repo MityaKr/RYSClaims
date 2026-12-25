@@ -603,6 +603,35 @@ class ClaimServiceTest {
         return n;
     }
 
+    /** Участок возвращается из аренды со своим именем и своими правами. */
+    @Test
+    void leaseKeepsNameAndRights() {
+        LongList plot = Chunks.square(0, 0, 1);
+        long c = Chunks.pack(0, 0);
+        service.claim(LEADER, TEAM, OW, plot, false);
+        int id = data.get(OW, c).plot();
+        assertTrue(service.renamePlot(LEADER, TEAM, id, "Дом", false));
+        assertTrue(service.setPlotRights(LEADER, TEAM, id, Rights.openBase(), false));
+        assertEquals(9, service.handOver(TEAM, OTHER, OW, plot, now + 86_400_000L, "Дом"));
+        assertFalse(service.can(STRANGER, OW, c, Rights.Action.OPEN), "у арендатора права его команды");
+        leaseEnds(1);
+        assertEquals("Дом", service.plotAt(OW, c).name);
+        assertTrue(service.can(STRANGER, OW, c, Rights.Action.OPEN), "права участка вернулись");
+        assertFalse(service.can(STRANGER, OW, c, Rights.Action.BUILD));
+    }
+
+    /** Безымянный участок не получает имени из предложения; у записи до 0.2.17 настоящего имени нет, берётся имя из неё. */
+    @Test
+    void leaseNameOfUnnamedPlotAndOldRecord() {
+        lend(OTHER, 1);
+        leaseEnds(1);
+        assertEquals("", service.plotAt(OW, Chunks.pack(0, 0)).name);
+        lend(OTHER, 1);
+        data.leases().getCompound(0).remove("was");
+        leaseEnds(1);
+        assertEquals("Ферма", service.plotAt(OW, Chunks.pack(0, 0)).name);
+    }
+
     /** Арендатор вступил в другую команду и отдал ей личную землю: срок аренды идёт у команды, участок вернётся хозяину. */
     @Test
     void leaseFollowsPersonalLand() {

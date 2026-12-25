@@ -44,6 +44,30 @@ public final class Machines {
         return at(level, from, null, target, () -> name(be), FAR);
     }
 
+    /** Первая из {@code cells}, закрытая машине {@code be}, или null. Без журнала: это вопрос заранее, а не попытка. */
+    public static @Nullable BlockPos closed(BlockEntity be, Level level, Iterable<BlockPos> cells) {
+        BlockPos from = be.getLevel() == level ? be.getBlockPos() : null;
+        for (BlockPos cell : cells) {
+            if (!at(level, from, null, cell, (java.util.function.Supplier<String>) null, FAR)) return cell;
+        }
+        return null;
+    }
+
+    /** Есть ли в этом измерении земля команд (иначе чужие правила игры не трогаем). */
+    public static boolean guarded(Level level) {
+        ClaimService s = service(level);
+        return s != null && s.data().anyIn(Loader.id(level.dimension()));
+    }
+
+    /** Машина в {@code from} пропустила закрытую ей цель: причина тем, кто стоит у машины (иначе пропуск выглядит поломкой). */
+    public static void tellSkipped(Level level, BlockPos from, BlockPos target) {
+        ClaimService s = service(level);
+        if (s == null) return;
+        BlockPos t = SableLand.toWorld(level, target);
+        UUID owner = s.data().owner(Loader.id(level.dimension()), Chunks.pack(t.getX() >> 4, t.getZ() >> 4));
+        Protection.tellNear(level, SableLand.toWorld(level, from), ClaimService.Reason.MACHINE, owner, null);
+    }
+
     /** То же, уровень берётся у самой блок-сущности. */
     public static boolean blockEntity(Object self, @Nullable BlockPos target) {
         if (!(self instanceof BlockEntity be) || target == null) return true;
@@ -226,10 +250,10 @@ public final class Machines {
 
     /**
      * То же; имя машины для журнала строится только при отказе (разбор логики 19.11, раздел 5, пункт 4): эта проверка
-     * зовётся на каждый блок работы машины.
+     * зовётся на каждый блок работы машины. {@code name} null: в журнал не писать.
      */
     public static boolean at(Level level, @Nullable BlockPos from, @Nullable UUID profile, BlockPos target,
-                             java.util.function.Supplier<String> name, int reach) {
+                             java.util.function.@Nullable Supplier<String> name, int reach) {
         if (from != null && ((from.getX() ^ target.getX()) >> 4) == 0 && ((from.getZ() ^ target.getZ()) >> 4) == 0) return true;
         ClaimService s = service(level);
         if (s == null) return true;
@@ -243,7 +267,7 @@ public final class Machines {
             fromChunk = Chunks.pack(f.getX() >> 4, f.getZ() >> 4);
         }
         if (s.canMachine(dim, fromChunk, profile, targetChunk, Rights.Action.BUILD, reach)) return true;
-        log(s, dim, targetChunk, profile, name.get(), t);
+        if (name != null) log(s, dim, targetChunk, profile, name.get(), t);
         return false;
     }
 

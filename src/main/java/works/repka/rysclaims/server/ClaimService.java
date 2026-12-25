@@ -932,6 +932,14 @@ public final class ClaimService {
         };
     }
 
+    /**
+     * То же для взрыва с известным местом появления (ТНТ, вагонетка с ТНТ): {@code spawn} это чанк, где заряд появился. Оба
+     * чанка должны быть своими: иначе заряд из ТНТ-пушки за границей взрывался бы на базе как её собственный.
+     */
+    public boolean ownerlessExplosion(String dim, long spawn, long center, long chunk) {
+        return ownerlessExplosion(dim, center, chunk) && (spawn == center || ownerlessExplosion(dim, spawn, chunk));
+    }
+
     // ---- события команд ----
 
     /** Сколько живёт отсчёт освобождения земли распавшейся команды и лишней земли после слияния, и запись архива. */
@@ -1247,6 +1255,7 @@ public final class ClaimService {
         }
         if (take.isEmpty()) return 0;
         if (data.claimed(to) + take.size() > limits(to).claims) return -1;
+        Plot was = plotAt(dim, take.getLong(0));
         for (long chunk : take) {
             data.reassign(dim, chunk, to);
             data.clearPlot(dim, chunk);
@@ -1260,6 +1269,9 @@ public final class ClaimService {
             l.putLongArray("chunks", take.toLongArray());
             l.putLong("until", until);
             l.putString("name", name);
+            // настоящее имя (у безымянного пусто, в name тогда «Участок N») и свои права: вернутся с участком
+            l.putString("was", was == null ? "" : was.name);
+            if (was != null && was.rights != null) l.put("rights", was.rights.save());
             data.leases().add(l);
         }
         data.edited();
@@ -1377,9 +1389,34 @@ public final class ClaimService {
         if (!back.isEmpty()) {
             trimForce(owner, Map.of(dim, back));
             after(tenant, owner, Map.of(dim, back));
+            restorePlot(owner, dim, back, l);
             hooks.plotMoved(tenant, owner, l.getString("name"), back.size(), -1);
         }
         return back.size();
+    }
+
+    /**
+     * Участок, вернувшийся из аренды, получает прежнее имя (если земля не прилипла к участку, у которого имя уже есть) и свои
+     * права. Права только участку, где нет другой земли: чужим для записи чанкам они не достаются.
+     */
+    private void restorePlot(UUID owner, String dim, LongList back, net.minecraft.nbt.CompoundTag l) {
+        // записи до 0.2.17 настоящего имени не знают: берётся имя из предложения
+        String name = l.contains("was") ? l.getString("was") : l.getString("name");
+        Plot first = plotAt(dim, back.getLong(0));
+        if (first != null && first.name.isEmpty() && !name.isEmpty()) renamePlot(null, owner, first.id, name, true);
+        if (!l.contains("rights")) return;
+        TeamLand land = data.landOrCreate(owner);
+        Rights rights = Rights.load(l.getCompound("rights"), land.rights);
+        LongOpenHashSet returned = new LongOpenHashSet(back);
+        Set<Integer> seen = new HashSet<>();
+        boolean changed = false;
+        for (long chunk : back) {
+            Plot p = plotAt(dim, chunk);
+            if (p == null || p.rights != null || !seen.add(p.id) || !returned.containsAll(plotChunks(owner, p.id))) continue;
+            p.rights = rights.copy();
+            changed = true;
+        }
+        if (changed) accessEdited(owner);
     }
 
     /** Сколько дней до снятия земли по простою уходит предупреждение. */

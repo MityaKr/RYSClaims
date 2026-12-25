@@ -257,7 +257,9 @@ public final class Commands {
             return ServerLand.named(name) ? Msg.t("team.server_named", "the server (%s)", name) : Msg.t("team.server", "the server");
         }
         if (land != null && land.legacyName != null) return Msg.t("team.legacy", "FTB team \"%s\"", land.legacyName);
-        return TeamsApi.get().name(team);
+        // распавшуюся команду RYSTeams уже не знает и отвечает началом UUID, а её земля живёт ещё неделю
+        String gone = s.disbandedName(team);
+        return gone == null || gone.isEmpty() ? TeamsApi.get().name(team) : Component.literal(gone);
     }
 
     /** Имя хозяина строкой для клиента. Землю сервера клиент подписывает сам на своём языке, ей уходит имя записи. */

@@ -38,6 +38,7 @@ public final class Links {
     /** Связка: ключ в настройках, имя в логе, modid, начало имени классов перехватов (null: перехватов нет). */
     public enum Link {
         CREATE("create", "Create", "create", "Create"),
+        APPLIED_CREATE("appliedcreate", "Applied Create", "appliedcreate", "AppliedCreate"),
         ORITECH("oritech", "Oritech", "oritech", "Oritech"),
         AE2("ae2", "AE2", "ae2", "Ae2"),
         IE("immersiveengineering", "IE", "immersiveengineering", "Ie"),
@@ -48,7 +49,9 @@ public final class Links {
         DRACONIC("draconic", "Draconic", "draconicevolution", "Draconic"),
         FOREGOING("industrialforegoing", "IF", "industrialforegoing", "Foregoing"),
         PRODUCTIVE_BEES("productivebees", "Productive Bees", "productivebees", "ProductiveBees"),
-        BOTANIA("botania", "Botania", "botania", null),
+        BOTANIA("botania", "Botania", "botania", "Botania"),
+        ACTUALLY("actuallyadditions", "Actually Additions", "actuallyadditions", "Actually"),
+        JUST_DIRE("justdirethings", "Just Dire Things", "justdirethings", "JustDire"),
         SABLE("sable", "Sable", "sable", "Sable"),
         JADE("jade", "Jade", "jade", "Jade"),
         GRAVESTONE("gravestone", "Gravestone", "gravestone", null);
@@ -172,7 +175,7 @@ public final class Links {
      *
      * @param loaded загружен ли мод (modid)
      * @param loader загрузчик классов модов
-     * @param extra проверка связки без миксина (Botania) или дополнительная (Sable): null значит «в порядке», иначе причина
+     * @param extra проверка связки без миксина или дополнительная (Botania, Sable): null значит «в порядке», иначе причина
      */
     public static List<State> check(Predicate<String> loaded, ClassLoader loader, Map<Link, java.util.function.Supplier<String>> extra) {
         List<State> out = new ArrayList<>();

@@ -79,6 +79,20 @@ class BordersTest {
         assertTrue(service.ownerlessExplosion(OW, b, a2), "всегда");
     }
 
+    /** ТНТ-пушка: центр на своей земле, а заряд появился за границей. */
+    @Test
+    void chargeMustStartAtHome() {
+        service.data().landOrCreate(TEAM).flag(TeamLand.Flag.OWN_EXPLOSIONS, true);
+        assertTrue(service.ownerlessExplosion(OW, a, a, a2), "появился и взорвался дома");
+        assertTrue(service.ownerlessExplosion(OW, a2, a, a2), "появился в другом своём чанке");
+        assertFalse(service.ownerlessExplosion(OW, wild, a, a2), "прилетел со свободной земли");
+        assertFalse(service.ownerlessExplosion(OW, b, a, a2), "прилетел с земли другой команды");
+        assertFalse(service.ownerlessExplosion(OW, Long.MIN_VALUE, a, a2), "пришёл из другого измерения");
+        assertTrue(service.ownerlessExplosion(OW, b, a, wild), "свободная земля открыта");
+        settings.ownerless = Settings.Ownerless.ALWAYS;
+        assertTrue(service.ownerlessExplosion(OW, b, a, a2), "всегда");
+    }
+
     @Test
     void reasons() {
         assertEquals(Reason.BUILD, service.reason(STRANGER, OW, a, Rights.Action.BUILD));

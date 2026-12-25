@@ -1,5 +1,20 @@
 # Изменения RYSClaims
 
+## 0.2.17 (25.12.2026)
+
+- Пушка схем Create и пушка чертежей Applied Create больше не строят на чужой земле. Чужое место пушка пропускает без траты блоков и печатает дальше, а тем, кто рядом, пишет «Машинам здесь нельзя».
+- Со свободной земли пушка на базу не печатает, как и другие машины снаружи. Поставь её на своей земле или включи для базы «Машины снаружи».
+- Предметы, которые меняют блоки по площади, не работают через границу земли: скипетры терраформиста, сдвига коры и огненных недр, рожки и осколок острова Лапута из Botania, скипетры и карта формы Cyclic, жезл заполнения и сдуватель листвы Actually Additions, косилка и врата затмения Just Dire Things, копание по площади Draconic Evolution. Канистра с жидкостью Just Dire Things подчиняется тем же правилам, что ведро.
+- ТНТ и вагонетка с ТНТ, прилетевшие из-за границы, базу не ломают, даже если «Свои взрывы ломают блоки» включены.
+- Участок после аренды возвращается со своим именем и своими правами.
+- Земля распавшейся команды подписана её именем, а не набором букв и цифр.
+- EN: Create's schematicannon and Applied Create's blueprint cannon no longer build on someone else's land. The cannon skips such a spot without spending blocks and keeps printing, and players nearby see "Machines are not allowed here".
+- EN: From unclaimed land the cannon does not print onto a base, like any other machine outside. Place it on your own land or turn on outside machines for the base.
+- EN: Items that change blocks over an area no longer work across a land border: Botania's rods of the Terra Firma, Shifting Crust and Molten Core, horns and the Shard of Laputa, Cyclic's scepters and shape card, Actually Additions' filling wand and leaf blower, Just Dire Things' lawnmower and eclipse gate, and Draconic Evolution's area mining. The Just Dire Things fluid canister follows the same rules as a bucket.
+- EN: TNT and TNT minecarts that arrive from outside do not break a base, even when own explosions are allowed there.
+- EN: A plot returns from a lease with its own name and rights.
+- EN: The land of a disbanded team is labelled with the team's name instead of an ID.
+
 ## 0.2.16 (24.12.2026)
 
 - Пока чанки не выделены, кнопка внизу панели говорит, что она сделает: «Занять», «Включить прогрузку» или «Освободить». Как выделять, сказано один раз, строкой сверху.

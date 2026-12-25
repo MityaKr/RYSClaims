@@ -17,6 +17,10 @@
     "minecraft:painting",
     "minecraft:lead",
     {
+      "id": "justdirethings:fluid_canister",
+      "required": false
+    },
+    {
       "id": "#c:spawn_eggs",
       "required": false
     }

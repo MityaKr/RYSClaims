@@ -480,10 +480,38 @@ public final class Protection {
     /** Чанк, где появился снаряд без хозяина (раздатчик): по нему судится попадание (перепроверка 18.11, пункт 4). */
     private static final String SPAWN = "rysclaims:spawn";
 
+    /** Измерение, где появился заряд ТНТ: через портал он приходит с пометкой чужого мира. */
+    private static final String SPAWN_DIM = "rysclaims:spawn_dim";
+
     private static void onJoinLevel(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
-        if (e.loadedFromDisk() || !(e.getEntity() instanceof Projectile proj) || e.getLevel().isClientSide) return;
+        if (e.loadedFromDisk() || e.getLevel().isClientSide) return;
+        if (charge(e.getEntity())) markCharge(e.getEntity(), e.getLevel());
+        if (!(e.getEntity() instanceof Projectile proj)) return;
         if (proj.getOwner() != null || proj.getPersistentData().contains(SPAWN)) return;
         proj.getPersistentData().putLong(SPAWN, Chunks.pack(proj.getBlockX() >> 4, proj.getBlockZ() >> 4));
+    }
+
+    /** Заряд, который едет или летит до взрыва: зажжённый ТНТ и вагонетка с ТНТ. */
+    private static boolean charge(@Nullable Entity e) {
+        return e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.MinecartTNT;
+    }
+
+    /** Помечает заряд чанком появления (с хозяином тоже: хозяин зажжённого ТНТ перезапуск не переживает). */
+    private static void markCharge(Entity e, Level level) {
+        net.minecraft.nbt.CompoundTag tag = e.getPersistentData();
+        if (tag.contains(SPAWN)) return;
+        BlockPos w = SableLand.toWorld(level, e.blockPosition());
+        tag.putLong(SPAWN, Chunks.pack(w.getX() >> 4, w.getZ() >> 4));
+        tag.putString(SPAWN_DIM, Loader.id(level.dimension()));
+    }
+
+    /**
+     * Чанк появления заряда {@code e}; для прочих взрывов и заряда без пометки (появился до 0.2.17) чанк центра. Заряд из
+     * другого измерения: {@code Long.MIN_VALUE}, такой земли ни у кого нет.
+     */
+    private static long chargeFrom(@Nullable Entity e, String dim, long center) {
+        if (!charge(e) || !e.getPersistentData().contains(SPAWN)) return center;
+        return dim.equals(e.getPersistentData().getString(SPAWN_DIM)) ? e.getPersistentData().getLong(SPAWN) : Long.MIN_VALUE;
     }
 
     /**
@@ -531,7 +559,8 @@ public final class Protection {
     /**
      * Блоки и сущности взрыва остаются в списке, только если это можно: хозяин игрок судится его правом; хозяин моб
      * переключателем «Мобы портят блоки»; без хозяина можно, только если центр на земле той же команды и включён «Свои
-     * взрывы ломают блоки». Свободная земля открыта.
+     * взрывы ломают блоки»; ТНТ и вагонетка с ТНТ ещё и появиться должны на той же земле (ТНТ-пушка за границей, скептик
+     * 25.12). Свободная земля открыта.
      */
     private static void onDetonate(ExplosionEvent.Detonate e) {
         Level level = e.getLevel();
@@ -547,6 +576,7 @@ public final class Protection {
         BlockPos cpos = SableLand.toWorld(level, BlockPos.containing(ex.center()));
         long center = Chunks.pack(cpos.getX() >> 4, cpos.getZ() >> 4);
         long from = player instanceof FakePlayer ? Machines.tickingChunk(level) : Long.MIN_VALUE;
+        long spawn = chargeFrom(direct, dim, center);
         Map<Long, Boolean> byChunk = new HashMap<>();
         Map<UUID, BlockPos> saved = new HashMap<>();
         Iterator<BlockPos> it = e.getAffectedBlocks().iterator();
@@ -554,7 +584,7 @@ public final class Protection {
             BlockPos pos = it.next();
             BlockPos w = SableLand.toWorld(level, pos);
             long chunk = Chunks.pack(w.getX() >> 4, w.getZ() >> 4);
-            boolean ok = byChunk.computeIfAbsent(chunk, ch -> explosionMay(s, dim, ch, player, mob, center, from, Rights.Action.BUILD));
+            boolean ok = byChunk.computeIfAbsent(chunk, ch -> explosionMay(s, dim, ch, player, mob, center, spawn, from, Rights.Action.BUILD));
             if (!ok) {
                 it.remove();
                 UUID owner = s.data().owner(dim, chunk);
@@ -576,13 +606,13 @@ public final class Protection {
             Entity target = ents.next();
             if (target instanceof Player || target instanceof Enemy) continue;
             long chunk = Chunks.pack(target.getBlockX() >> 4, target.getBlockZ() >> 4);
-            boolean ok = byChunkEntity.computeIfAbsent(chunk, ch -> explosionMay(s, dim, ch, player, mob, center, from, Rights.Action.ENTITY));
+            boolean ok = byChunkEntity.computeIfAbsent(chunk, ch -> explosionMay(s, dim, ch, player, mob, center, spawn, from, Rights.Action.ENTITY));
             if (!ok) ents.remove();
         }
     }
 
     private static boolean explosionMay(ClaimService s, String dim, long chunk, @Nullable Player player, boolean mob, long center,
-                                        long from, Rights.Action action) {
+                                        long spawn, long from, Rights.Action action) {
         UUID owner = s.data().owner(dim, chunk);
         if (owner == null || !s.settings().protection) return true;
         TeamLand land = s.data().land(owner);
@@ -591,7 +621,7 @@ public final class Protection {
             return s.can(player.getUUID(), dim, chunk, action);
         }
         if (mob) return s.flag(owner, TeamLand.Flag.MOB_GRIEF);
-        return s.ownerlessExplosion(dim, center, chunk);
+        return s.ownerlessExplosion(dim, spawn, center, chunk);
     }
 
     // ---- мобы ----

@@ -1,12 +1,17 @@
 package works.repka.rysclaims;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import works.repka.rysclaims.compat.create.CannonPrint;
 import works.repka.rysclaims.data.Chunks;
 import works.repka.rysclaims.data.ClaimData;
 import works.repka.rysclaims.data.Rights;
@@ -48,6 +53,20 @@ class CreateRulesTest {
         assertTrue(contraption(own, own2), "бур постройки на своей земле копает");
         assertTrue(contraption(own, wild), "на свободной земле копает");
         assertTrue(contraption(wild, wild), "постройка со свободной земли на свободной");
+    }
+
+    /** Клетки пояса от обоих концов: пушка схем ставит пояс целиком, а конец может лежать за границей. */
+    @Test
+    void beltCells() {
+        BlockPos p = new BlockPos(10, 64, 10);
+        assertEquals(List.of(p, p.east(), p.east(2)), CannonPrint.beltCells(p, Direction.EAST, "horizontal", true, 3));
+        assertEquals(List.of(p, p.west()), CannonPrint.beltCells(p, Direction.EAST, "horizontal", false, 2));
+        assertEquals(List.of(p, p.offset(0, 1, 1)), CannonPrint.beltCells(p, Direction.SOUTH, "upward", true, 2));
+        assertEquals(List.of(p, p.offset(0, -1, -1)), CannonPrint.beltCells(p, Direction.SOUTH, "upward", false, 2));
+        assertEquals(List.of(p, p.offset(0, -1, 1)), CannonPrint.beltCells(p, Direction.SOUTH, "downward", true, 2));
+        assertEquals(List.of(p, p.above()), CannonPrint.beltCells(p, Direction.SOUTH, "vertical", true, 2));
+        assertEquals(List.of(p, p.below()), CannonPrint.beltCells(p, Direction.NORTH, "vertical", true, 2));
+        assertTrue(CannonPrint.beltCells(p, Direction.EAST, "horizontal", true, 0).contains(p.west()), "без длины Create тянет на звено назад");
     }
 
     @Test
