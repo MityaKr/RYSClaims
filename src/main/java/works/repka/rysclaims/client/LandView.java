@@ -856,9 +856,9 @@ public final class LandView {
         return y + hgt + 6;
     }
 
-    /** Место для уведомлений внутри своего окна: полотно ниже кнопок масштаба и выше нижних. На других страницах его нет. */
-    int @Nullable [] noticeArea() {
-        if (page != Page.GRID) return null;
+    /** Место для уведомлений внутри своего окна: полотно ниже кнопок масштаба и выше нижних, на других страницах полоса внизу. */
+    int[] noticeArea() {
+        if (page != Page.GRID) return NoticeRoom.of(page, wx, wy, ww, wh);
         int edge = TOOL + 10;
         ClaimsNet.Hello h = LandCache.hello();
         int below = h != null && h.releasing() > 0 ? edge * 2 : edge;

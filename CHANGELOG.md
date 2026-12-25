@@ -1,5 +1,10 @@
 # Изменения RYSClaims
 
+## 0.2.21 (25.12.2026)
+
+- Приглашение в команду и другие уведомления больше не закрывают вкладки окна земли: на участках, правах, журнале и у оператора они встают внизу окна.
+- EN: Team invites and other notices no longer cover the tabs of the land window: on plots, rights, the log and the operator pages they appear at the bottom of the window.
+
 ## 0.2.20 (25.12.2026)
 
 - Панель земли больше не пишет «Ты без команды» тому, кто создал команду и пока в ней один.
