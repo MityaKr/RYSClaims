@@ -322,7 +322,7 @@
   "rysclaims.panel.role": "Your role: %s. %s",
   "rysclaims.panel.role.can": "You can claim and release.",
   "rysclaims.panel.role.cannot": "You cannot claim or release.",
-  "rysclaims.panel.role.solo": "You have no team, the land is yours.",
+  "rysclaims.panel.role.solo": "While you are on your own, the land is yours alone.",
   "rysclaims.panel.selected": "Selected",
   "rysclaims.panel.size": "%s × %s",
   "rysclaims.panel.title": "Land of team \"%s\"",

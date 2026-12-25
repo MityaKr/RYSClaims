@@ -322,7 +322,7 @@
   "rysclaims.panel.role": "Твоя роль: %s. %s",
   "rysclaims.panel.role.can": "Занимать и освобождать можно.",
   "rysclaims.panel.role.cannot": "Занимать и освобождать нельзя.",
-  "rysclaims.panel.role.solo": "Ты без команды, земля твоя личная.",
+  "rysclaims.panel.role.solo": "Пока ты один, земля только твоя.",
   "rysclaims.panel.selected": "Выделено",
   "rysclaims.panel.size": "%s × %s",
   "rysclaims.panel.title": "Земля команды «%s»",
