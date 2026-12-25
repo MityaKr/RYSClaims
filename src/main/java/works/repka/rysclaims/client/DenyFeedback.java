@@ -49,12 +49,12 @@ public final class DenyFeedback {
         String note = plot.isEmpty() ? what : Component.translatableWithFallback("rysclaims.alert.at", "%s · %s", what,
             plot.startsWith("#") ? Words.t("plot.unnamed", plot.substring(1)) : plot).getString();
         Notices.show(Notice.card(Notice.CLAIMS, "owner_alert").icon(Icons.Shape.SHIELD)
-            .title(Component.translatableWithFallback("rysclaims.alert.title", "Stranger on team land: %s", name).getString()).note(note));
+            .title(Component.translatableWithFallback("rysclaims.alert.title", "Stranger on team land: %s", name).getString()).note(note).important(true));
     }
 
     /**
      * Вопрос сервера кнопками (план, раздел 8): при вступлении «Отдать личную землю команде?» (макет 45), при уходе «Забрать
-     * свои чанки?». Ответ уходит пакетом {@code Answer}; без ответа земля остаётся личной, вопрос придёт при следующем входе.
+     * свои чанки?». Ответ уходит пакетом {@code Answer}; без ответа земля остаётся личной, вопрос повторится при входе через сутки.
      */
     public static void question(works.repka.rysclaims.net.ClaimsNet.Question q) {
         if (q.kind() == 2 || q.kind() == 3) {
@@ -67,11 +67,11 @@ public final class DenyFeedback {
         Notice n = Notice.buttons(Notice.CLAIMS, join ? "question_join" : "question_leave").icon(Icons.Shape.SHIELD).title(title).note(note)
             .millis(join ? 60_000 : 120_000);
         if (join) {
-            n.button(Words.t("question.join.keep"), false, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(0, false)));
-            if (q.fits()) n.button(Words.t("question.join.give"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(0, true)));
+            n.button(Words.t("question.join.keep"), false, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(0, false)), Words.t("question.join.keep.hint"));
+            if (q.fits()) n.button(Words.t("question.join.give"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(0, true)), Words.t("question.join.give.hint"));
         } else {
-            n.button(Words.t("question.leave.no"), false, () -> {});
-            n.button(Words.t("question.leave.take"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(1, true)));
+            n.button(Words.t("question.leave.no"), false, () -> {}, Words.t("question.leave.no.hint"));
+            n.button(Words.t("question.leave.take"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(1, true)), Words.t("question.leave.take.hint"));
         }
         Notices.show(n);
     }
@@ -82,8 +82,8 @@ public final class DenyFeedback {
         String title = lend ? Words.t("question.lend.title", q.team(), q.days()) : Words.t("question.give.title", q.team());
         String note = Words.t(q.fits() ? "question.plot.note" : "question.plot.no_room", q.plot(), Words.chunks(q.count()));
         Notice n = Notice.buttons(Notice.CLAIMS, "question_plot").icon(Icons.Shape.SHIELD).title(title).note(note).millis(120_000);
-        n.button(Words.t("question.plot.no"), false, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(q.kind(), false)));
-        if (q.fits()) n.button(Words.t("question.plot.yes"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(q.kind(), true)));
+        n.button(Words.t("question.plot.no"), false, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(q.kind(), false)), Words.t(lend ? "question.lend.no.hint" : "question.give.no.hint"));
+        if (q.fits()) n.button(Words.t("question.plot.yes"), true, () -> LandCache.send(new works.repka.rysclaims.net.ClaimsNet.Answer(q.kind(), true)), Words.t(lend ? "question.lend.yes.hint" : "question.give.yes.hint", q.days()));
         Notices.show(n);
     }
 

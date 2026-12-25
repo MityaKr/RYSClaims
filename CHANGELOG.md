@@ -1,5 +1,22 @@
 # Изменения RYSClaims
 
+## 0.2.18 (25.12.2026)
+
+- Вопрос «Отдать личную землю команде?» не пропадает: не ответишь, и он придёт при следующем входе, не чаще раза в сутки. «Оставить себе» запоминается. Если у команды сейчас нет места, вопрос ждёт, пока оно появится.
+- Кнопка «Отдать команде» есть всегда: в панели земли, когда на карте видна твоя личная земля.
+- Личная земля участника команды не освобождается по простою, пока он сам заходит на сервер. Раньше считались только входы за команду.
+- Окно команд показывает, что союз открывает на земле: сундуки, двери, стройку. Значки берутся из настоящих прав. Нужен RYSTeams 0.2.25.
+- У кнопок вопросов о земле есть подсказки. «Чужой на земле» видно сразу, даже когда открыто окно во весь экран.
+- Сменился UUID у игрока (`/rys player move`): личная земля с участками и правами, добавка к лимитам, доступы и аренды переходят на новый. Если при замене уходит его прежняя команда из одного, её земля и прогрузка достаются команде, с которой он переезжает, в пределах лимита. Остальное освобождается за неделю, всё это видно до переноса.
+- Нужен RYSCore 1.34.1.
+- EN: The question "Give your personal land to the team?" no longer gets lost: if you don't answer, it comes back the next time you join, at most once a day. "Keep it" is remembered. If the team has no room now, the question waits until it does.
+- EN: The "Give to the team" button is always there: in the land panel, whenever your personal land is in view on the map.
+- EN: A member's personal land is not released for inactivity while that player keeps joining the server. Before, only the team's land counted.
+- EN: The team window shows what an alliance opens on the land: chests, doors, building. The icons come from the actual rights. Needs RYSTeams 0.2.25.
+- EN: Buttons in land questions have tooltips. "Stranger on team land" shows at once, even over a full-screen window.
+- EN: When a player's UUID changes (`/rys player move`), their personal land with its plots and rights, limit bonus, access and leases move to the new one. If a one-player team of theirs is replaced, its land and force loading go to the team they move with, up to the limit. The rest is released within a week, and all of it is shown before the move.
+- EN: Requires RYSCore 1.34.1.
+
 ## 0.2.17 (25.12.2026)
 
 - Пушка схем Create и пушка чертежей Applied Create больше не строят на чужой земле. Чужое место пушка пропускает без траты блоков и печатает дальше, а тем, кто рядом, пишет «Машинам здесь нельзя».

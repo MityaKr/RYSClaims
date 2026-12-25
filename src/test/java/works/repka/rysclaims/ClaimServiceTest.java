@@ -495,6 +495,81 @@ class ClaimServiceTest {
         settings.idleUnclaimDays = 0;
     }
 
+    /** Личная земля участника команды: простой снимает его собственный вход, вход одной только команды её не трогает. */
+    @Test
+    void personalLandOfMemberKeepsByOwnLogin() {
+        long day = 24L * 3600 * 1000;
+        settings.idleUnclaimDays = 30;
+        UUID newbie = UUID.fromString("00000000-0000-0000-0000-000000000009");
+        service.claim(newbie, newbie, OW, Chunks.square(20, 20, 1), false);
+        teams.join(TEAM, newbie, "member");
+        service.idleTick();
+        now += 24 * day;
+        service.idleTick();
+        assertTrue(data.land(newbie).idleWarned);
+        service.seen(newbie);
+        assertFalse(data.land(newbie).idleWarned, "свой вход сохраняет личную землю");
+        now += 24 * day;
+        service.idleTick();
+        assertEquals(0, service.releasing(newbie)[0]);
+        settings.idleUnclaimDays = 0;
+    }
+
+    /** Вопрос о личной земле: без ответа раз в сутки, «Оставить себе» навсегда, старое «спрошен» спрашивается ещё раз. */
+    @Test
+    void personalQuestionRepeatsDaily() {
+        UUID newbie = UUID.fromString("00000000-0000-0000-0000-000000000009");
+        service.claim(newbie, newbie, OW, Chunks.square(20, 20, 1), false);
+        assertFalse(service.askPersonal(newbie), "без команды спрашивать не о чем");
+        teams.join(TEAM, newbie, "member");
+        assertTrue(service.askPersonal(newbie));
+        service.askedPersonal(newbie);
+        assertFalse(service.askPersonal(newbie));
+        now += ClaimService.ASK_MS - 1;
+        assertFalse(service.askPersonal(newbie), "сутки ещё не прошли");
+        ClaimData saved = ClaimData.load(data.save(), settings.defaultRights);
+        assertEquals(data.bonus(newbie).askedAt, saved.bonus(newbie).askedAt, "время вопроса переживает перезапуск");
+        now += 1;
+        assertTrue(service.askPersonal(newbie), "через сутки снова");
+        var old = data.save();
+        old.getCompound("players").getCompound(newbie.toString()).remove("askedAt");
+        assertEquals(0, ClaimData.load(old, settings.defaultRights).bonus(newbie).askedAt, "мир до 0.2.18: спросить ещё раз");
+        service.keepPersonal(newbie);
+        now += 10 * ClaimService.ASK_MS;
+        assertFalse(service.askPersonal(newbie), "«Оставить себе» запоминается");
+        settings.claimsPerTeam = 8;
+        assertFalse(service.personalFits(TEAM, newbie));
+        assertFalse(service.joined(TEAM, newbie));
+        settings.claimsPerTeam = 500;
+        assertTrue(service.joined(TEAM, newbie), "отдать можно и после отказа");
+    }
+
+    /** Что открывает союз: то же, что союзнику разрешено на деле, с правами участков и настройкой сервера. */
+    @Test
+    void allyBitsMatchWhatAllyCanDo() {
+        teams.ally(TEAM, OTHER);
+        for (Rights.Preset p : Rights.Preset.values()) {
+            service.applyPreset(TEAM, p);
+            for (Settings.AllyMode m : List.of(Settings.AllyMode.TEAM, Settings.AllyMode.NONE)) {
+                settings.allyMode = m;
+                assertEquals(service.accessBits(ALLY, TEAM), service.allyBits(TEAM), p + " " + m);
+            }
+        }
+        settings.allyMode = Settings.AllyMode.TEAM;
+        service.applyPreset(TEAM, Rights.Preset.TEAM);
+        int build = 1 << Rights.Action.BUILD.ordinal(), open = 1 << Rights.Action.OPEN.ordinal();
+        assertEquals(0, service.allyBits(TEAM) & build);
+        service.claim(LEADER, TEAM, OW, one(5, 5), false);
+        service.setPlotRights(LEADER, TEAM, data.get(OW, Chunks.pack(5, 5)).plot(), Rights.openBase(), false);
+        assertTrue((service.allyBits(TEAM) & open) != 0, "открытый участок виден");
+        UUID fresh = UUID.randomUUID();
+        teams.team(fresh, STRANGER).ally(fresh, OTHER);
+        assertEquals(service.accessBits(ALLY, fresh), service.allyBits(fresh), "земли ещё нет: права по умолчанию");
+        settings.protection = false;
+        assertEquals(15, service.allyBits(TEAM), "защита выключена: открыто всё");
+        settings.protection = true;
+    }
+
     /** Биты доступа одним расчётом совпадают с allows по каждому действию. */
     @Test
     void accessBitsMatchAllows() {
@@ -968,6 +1043,121 @@ class ClaimServiceTest {
         service.overLimitTick();
         assertEquals(0, service.releasing(TEAM)[0], "через две недели ничего не освобождается");
         assertEquals(0, service.claim(LEADER, TEAM, OW, one(30, 30), false).done, "но занимать новое нельзя");
+    }
+
+    static final UUID FRESH = UUID.fromString("00000000-0000-0000-0000-0000000000f1");
+
+    /** Игрок на новом UUID: личная земля с правами, прогрузкой, добавкой, доступами и арендой; земля команды на месте. */
+    @Test
+    void movedPlayerKeepsLand() {
+        service.claim(MEMBER, MEMBER, OW, Chunks.square(20, 20, 1), true);
+        service.load(MEMBER, MEMBER, OW, one(20, 20), true, true);
+        service.applyPreset(MEMBER, Rights.Preset.OPEN);
+        service.trust(MEMBER, STRANGER, true);
+        service.trust(OTHER, MEMBER, true);
+        service.addPlayerBonus(MEMBER, 100, 5);
+        service.claim(MEMBER, TEAM, OW, one(0, 0), false);
+        assertEquals(9, service.handOver(MEMBER, OTHER, OW, Chunks.square(20, 20, 1), now + 86_400_000L, "Ферма"));
+        Rights rights = data.land(MEMBER).rights.copy();
+        ClaimService.Traces t = service.traces(MEMBER);
+        assertEquals(new ClaimService.Traces(0, 0, 100, 5, 1, 1, t.authored(), 0), t);
+        assertTrue(t.authored() >= 1);
+
+        teams.leave(MEMBER).join(TEAM, FRESH, "member");
+        assertEquals(0, service.movePlayer(MEMBER, FRESH));
+        assertTrue(service.traces(MEMBER).none(), "повтор переносить нечего");
+        assertEquals(TEAM, data.owner(OW, Chunks.pack(0, 0)));
+        assertEquals(FRESH, data.get(OW, Chunks.pack(0, 0)).by());
+        assertEquals(100, data.bonus(FRESH).claims);
+        assertTrue(data.land(OTHER).trusted.contains(FRESH) && !data.land(OTHER).trusted.contains(MEMBER));
+        assertTrue(data.land(FRESH).trusted.contains(STRANGER));
+        assertEquals(rights, data.land(FRESH).rights);
+        // срок аренды кончился: участок возвращается новому, а не в никуда
+        leaseEnds(1);
+        assertEquals(9, data.claimed(FRESH));
+        assertEquals(0, data.claimed(MEMBER));
+
+        // данные переживают запись, старого в файле нет
+        assertFalse(data.save().toString().contains(MEMBER.toString()));
+    }
+
+    /** У нового своя земля: обе остаются, сундуки старого открыты только тем, кому были. */
+    @Test
+    void movedLandKeepsItsRights() {
+        service.claim(MEMBER, MEMBER, OW, one(20, 20), true);
+        service.applyPreset(MEMBER, Rights.Preset.OPEN);
+        service.claim(FRESH, FRESH, OW, one(40, 40), false);
+        service.applyPreset(FRESH, Rights.Preset.TEAM);
+        assertTrue(service.can(STRANGER, OW, Chunks.pack(20, 20), Rights.Action.OPEN));
+        service.movePlayer(MEMBER, FRESH);
+        assertEquals(2, data.claimed(FRESH));
+        assertTrue(service.can(STRANGER, OW, Chunks.pack(20, 20), Rights.Action.OPEN), "как было у старого");
+        assertFalse(service.can(STRANGER, OW, Chunks.pack(40, 40), Rights.Action.OPEN), "своё нового не открылось");
+        assertEquals(0, data.land(FRESH).overSince, "отсчёт на лишнее не ставится");
+    }
+
+    /** Прежняя команда нового из одного: земля и прогрузка идут команде переезжающего до лимита, остаток освобождается. */
+    @Test
+    void goneTeamLandIsInherited() {
+        teams.team(THIRD, FRESH);
+        settings.claimsPerTeam = 10;
+        settings.claimsPerMember = 0;
+        settings.forcePerTeam = 2;
+        settings.forcePerMember = 0;
+        service.claim(LEADER, TEAM, OW, Chunks.square(100, 100, 1), true); // 9 из 10 + 4 добавки
+        service.load(LEADER, TEAM, OW, one(100, 100), true, true);
+        service.addPlayerBonus(MEMBER, 4, 0);
+        service.claim(FRESH, THIRD, OW, Chunks.square(0, 0, 1), true);
+        service.renamePlot(null, THIRD, data.get(OW, Chunks.pack(0, 0)).plot(), "База", true);
+        for (int x : new int[] {-1, 1}) service.load(FRESH, THIRD, OW, one(x, 0), true, true);
+        String before = data.save().toString();
+        ClaimService.Heritage h = service.heritage(THIRD, TEAM, MEMBER, FRESH);
+        assertEquals(before, data.save().toString(), "показ ничего не меняет");
+        assertEquals(List.of(5, 1, 4, 1, 0), List.of(h.claims(), h.forced(), h.freed(), h.unforced(), h.returned()));
+
+        teams.leave(MEMBER).leave(FRESH).join(TEAM, FRESH, "member");
+        service.movePlayer(MEMBER, FRESH);
+        ClaimService.Heritage done = service.inherit(THIRD, TEAM, FRESH, "Beta");
+        assertEquals(List.of(h.claims(), h.forced(), h.freed(), h.unforced()), List.of(done.claims(), done.forced(), done.freed(), done.unforced()), "сделано то, что показано");
+        assertEquals(14, data.claimed(TEAM));
+        assertEquals(2, data.forced(TEAM));
+        assertEquals(TEAM, data.owner(OW, Chunks.pack(-1, 0)), "прогруженное первым");
+        assertEquals("База", service.plotAt(OW, Chunks.pack(-1, 0)).name);
+        assertEquals(0, data.forced(THIRD), "ушедшая команда мир не держит");
+        assertEquals(4, service.releasing(THIRD)[0]);
+        now += ClaimService.WEEK_MS + 1;
+        service.tick();
+        assertEquals(0, data.claimed(THIRD), "ничего не осталось занятым");
+        assertEquals(14, data.claimed(TEAM));
+    }
+
+    /** Аренда прежней команды: снятое возвращается хозяину, сданное по сроку приходит принявшей команде. */
+    @Test
+    void goneTeamLeasesFindOwners() {
+        teams.team(THIRD, FRESH);
+        service.claim(ALLY, OTHER, OW, one(50, 50), true);
+        assertEquals(1, service.handOver(OTHER, THIRD, OW, one(50, 50), now + 86_400_000L, ""));
+        service.claim(FRESH, THIRD, OW, one(0, 0), true);
+        assertEquals(1, service.handOver(THIRD, OTHER, OW, one(0, 0), now + 86_400_000L, ""));
+        assertEquals(1, service.heritage(THIRD, TEAM, MEMBER, FRESH).returned());
+        teams.leave(MEMBER).leave(FRESH).join(TEAM, FRESH, "member");
+        service.movePlayer(MEMBER, FRESH);
+        service.inherit(THIRD, TEAM, FRESH, "Beta");
+        assertEquals(OTHER, data.owner(OW, Chunks.pack(50, 50)));
+        leaseEnds(1);
+        assertEquals(TEAM, data.owner(OW, Chunks.pack(0, 0)));
+        assertEquals(0, data.claimed(THIRD));
+    }
+
+    /** Состав распавшейся команды идёт за игроком: земля до конца отсчёта для него своя. */
+    @Test
+    void movedFormerMemberKeepsAccess() {
+        service.claim(LEADER, TEAM, OW, one(0, 0), false);
+        disband(TEAM, LEADER, MEMBER, GUEST);
+        assertEquals(1, service.traces(MEMBER).records());
+        service.movePlayer(MEMBER, FRESH);
+        assertTrue(service.can(FRESH, OW, Chunks.pack(0, 0), Rights.Action.BUILD));
+        assertFalse(service.can(MEMBER, OW, Chunks.pack(0, 0), Rights.Action.BUILD));
     }
 
     @Test

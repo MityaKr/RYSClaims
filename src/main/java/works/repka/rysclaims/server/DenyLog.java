@@ -144,6 +144,21 @@ public final class DenyLog {
         }
     }
 
+    /** Журнал личной земли идёт за игроком на новый UUID: записи старого встают перед записями нового. */
+    public void move(UUID from, UUID to) {
+        flush();
+        writer.execute(() -> {
+            Path old = file(from), own = file(to);
+            if (!Files.isRegularFile(old)) return;
+            try {
+                if (Files.isRegularFile(own)) Files.write(old, Files.readAllBytes(own), StandardOpenOption.APPEND);
+                Files.move(old, own, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                RYSClaims.LOG.warn("RYSClaims: deny log {} not moved to {}: {}", from, to, e.toString());
+            }
+        });
+    }
+
     Path file(UUID team) {
         return dir.resolve(team + ".jsonl");
     }

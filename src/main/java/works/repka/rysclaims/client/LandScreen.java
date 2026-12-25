@@ -67,6 +67,12 @@ public final class LandScreen extends KeyedScreen {
         view.render(g, mx, my);
     }
 
+    /** Полотно под кнопками: боковая панель и уведомление друг друга не закрывают. */
+    @Override
+    protected int @org.jetbrains.annotations.Nullable [] noticeArea() {
+        return view.noticeArea();
+    }
+
     @Override
     protected boolean onPress(double x, double y, int button) {
         return view.onClick(x, y, button) || super.onPress(x, y, button);

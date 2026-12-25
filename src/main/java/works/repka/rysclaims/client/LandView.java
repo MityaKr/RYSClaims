@@ -403,6 +403,9 @@ public final class LandView {
         }
         grid.draw(g, 0.5f);
 
+        LocalPlayer self = Minecraft.getInstance().player;
+        UUID mine = self == null || self.getUUID().equals(h.team()) ? null : self.getUUID();
+        personalSeen = 0;
         Segs hatches = new Segs(), borders = new Segs(), draft = new Segs();
         int foreign = canvas.c("text.muted"), denyC = deny(canvas), draftC = canvas.c("map.draft");
         Map<UUID, long[]> labels = new HashMap<>();
@@ -415,6 +418,7 @@ public final class LandView {
                 LandCache.ChunkState st = LandCache.at(dim, cx, cz);
                 if (st != null) {
                     boolean own = st.team().id().equals(h.team());
+                    if (st.team().id().equals(mine)) personalSeen++;
                     int col = own ? st.team().color() : foreign;
                     Draw.round(g, x, y, side, side, 0, Draw.alpha(col, own ? (st.releasing() ? 0.12f : 0.3f) : 0.1f));
                     if (!own) hatch(hatches, x, y, side, Draw.alpha(foreign, 0.55f));
@@ -786,6 +790,8 @@ public final class LandView {
             if (warnRow == -2) y = callout(g, t, x, y, w, Words.t("panel.release_note", h.releaseSeconds()));
         }
 
+        if (s.total == 0 && personalSeen > 0 && !h.solo()) y = personal(g, t, h, x, y, w, mx, my);
+
         // итог последней правки
         ClaimsNet.EditResult res = LandCache.result(RESULT_MS);
         String last = !note.isEmpty() && System.currentTimeMillis() - noteAt < RESULT_MS ? note : res != null ? Words.result(res) : "";
@@ -820,6 +826,43 @@ public final class LandView {
         // низ: главная кнопка и «Сбросить»
         Draw.rect(g, px0 + 1, footer, PANEL - 2, 1, t.c("panel.border"));
         footer(g, t, h, s, right, x, footer + 7, w, mx, my);
+    }
+
+    /** Сколько видимых сейчас чанков полотна личные: игрок в команде, а земля его. */
+    private int personalSeen;
+    private long giveArmed;
+
+    /** Личная земля участника на виду: чья она и «Отдать команде». Второе нажатие подтверждает: вернуть её можно только при уходе. */
+    private int personal(GuiGraphics g, Theme t, ClaimsNet.Hello h, int x, int y, int w, int mx, int my) {
+        int hgt = 35;
+        Draw.roundBox(g, x, y, w, hgt, 5, t.c("card.bg"), t.c("card.border"));
+        Icons.draw(g, Icons.Shape.SHIELD, x + 6, y + 5, 6.5f, t.c("text.muted"));
+        Draw.label(g, Draw.ellipsize(Words.t("personal.here"), w - 22, 11.5f, Weight.REGULAR), x + 16, y + 8.5f, 11.5f, Weight.REGULAR, t.c("text.secondary"));
+        // видна может быть не вся земля: полный счёт за сервером, здесь отсекается только заведомо невлезающее
+        if (h.claimed() + personalSeen > h.claimLimit()) {
+            disabled(g, t, x + 5, y + 16, w - 10, 14, Words.t("personal.full", h.claimed(), h.claimLimit()));
+            return y + hgt + 6;
+        }
+        boolean ready = System.currentTimeMillis() < giveArmed;
+        Kit.button(g, t, hits, x + 5, y + 16, w - 10, 14, Words.t(ready ? "personal.sure" : "question.join.give"), ready, mx, my, () -> {
+            if (!ready) {
+                giveArmed = System.currentTimeMillis() + 3000;
+                return;
+            }
+            giveArmed = 0;
+            LandCache.send(new ClaimsNet.Answer(0, true));
+        });
+        if (Kit.over(mx, my, x + 5, y + 16, w - 10, 14)) tip = List.of(Words.t("question.join.give.hint"));
+        return y + hgt + 6;
+    }
+
+    /** Место для уведомлений внутри своего окна: полотно ниже кнопок масштаба и выше нижних. На других страницах его нет. */
+    int @Nullable [] noticeArea() {
+        if (page != Page.GRID) return null;
+        int edge = TOOL + 10;
+        ClaimsNet.Hello h = LandCache.hello();
+        int below = h != null && h.releasing() > 0 ? edge * 2 : edge;
+        return new int[] {cx0 + 6, cy0 + edge, cw - 12, ch - edge - below};
     }
 
     private int callout(GuiGraphics g, Theme t, int x, int y, int w, String text) {

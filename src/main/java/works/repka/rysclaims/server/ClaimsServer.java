@@ -109,6 +109,7 @@ public final class ClaimsServer {
         if (ticks % 20 == 0) {
             s.tick();
             dropBypass(srv, s);
+            AllyOpens.tick(s);
         }
         DenyLog l = log;
         if (l != null) {
@@ -125,7 +126,10 @@ public final class ClaimsServer {
             s.overLimitTick();
             // кто в сети, у того простоя нет
             java.util.Set<java.util.UUID> online = new java.util.HashSet<>();
-            for (ServerPlayer p : srv.getPlayerList().getPlayers()) online.add(s.teams().teamOf(p.getUUID()));
+            for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
+                online.add(s.teams().teamOf(p.getUUID()));
+                online.add(p.getUUID()); // личная земля участника: у неё свой отсчёт простоя
+            }
             for (java.util.UUID t : online) s.seen(t);
             s.idleTick();
             s.leaseTick();
@@ -161,6 +165,7 @@ public final class ClaimsServer {
         ClaimService s = service;
         if (s == null) return;
         s.seen(s.teams().teamOf(player.getUUID()));
+        s.seen(player.getUUID());
         markDirty();
     }
 
@@ -168,6 +173,7 @@ public final class ClaimsServer {
         ClaimService s = service;
         if (s == null) return;
         s.seen(s.teams().teamOf(player.getUUID()));
+        s.seen(player.getUUID());
         loaderDirty = true;
         ClaimSync.login(player);
         Membership.login(player);

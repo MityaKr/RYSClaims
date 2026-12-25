@@ -31,19 +31,26 @@ public final class Membership {
         LEFT.remove(player);
         if (ClaimsServer.running()) {
             var b = ClaimsServer.service().data().bonus(player);
-            if (b != null) b.asked = false;
+            if (b != null) b.askedAt = 0;
         }
-        ask(player);
+        ask(player, true);
     }
 
     /**
-     * Вход в игру: вопрос о личной земле, если игрок не ответил и его ещё не спрашивали после вступления (разбор скептика
-     * 18.11: при каждом входе это навязчиво; дальше хватает {@code /claims personal give} и окна).
+     * Вход в игру: вопрос о личной земле, если игрок не ответил, не чаще раза в сутки (25.12: закрытый по времени вопрос
+     * пропадал навсегда). «Оставить себе» запоминается. Отдать землю можно и без вопроса: кнопка в панели земли и
+     * {@code /claims personal give}.
      */
     static void login(ServerPlayer p) {
-        ask(p.getUUID());
+        ask(p.getUUID(), false);
         ClaimService s = ClaimsServer.service();
         s.leavingLand(p.getUUID(), true).forEach((team, days) -> landLeaves(s, p, team, days));
+    }
+
+    /** Игрок перенесён на новый UUID: «Забрать свои чанки» остаётся за ним. */
+    static void moved(UUID from, UUID to) {
+        Left l = LEFT.remove(from);
+        if (l != null) LEFT.put(to, l);
     }
 
     /** Команда распалась: каждому бывшему участнику в сети, сколько ещё земля открыта для него. Остальные узнают при входе. */
@@ -62,20 +69,20 @@ public final class Membership {
         p.sendSystemMessage(Msg.t("gone.land", "The land of %s will be free in %s days: take your things by then, or claim it again after that", name(s, team), days));
     }
 
-    private static void ask(UUID player) {
+    /** @param joined только что вступил: спросить, даже если отдать сейчас некуда, иначе он не узнает, почему земля закрыта */
+    private static void ask(UUID player, boolean joined) {
         if (!ClaimsServer.running()) return;
         ClaimService s = ClaimsServer.service();
-        if (!s.personalPending(player)) return;
-        var asked = s.data().bonus(player);
-        if (asked != null && asked.asked) return;
+        if (!s.askPersonal(player)) return;
         MinecraftServer server = ClaimsServer.server();
         ServerPlayer p = server == null ? null : server.getPlayerList().getPlayer(player);
         if (p == null) return;
         UUID team = s.teams().teamOf(player);
         int n = s.data().claimed(player);
-        boolean fits = s.data().claimed(team) + n <= s.limits(team).claims;
-        s.data().bonusOrCreate(player).asked = true;
-        ClaimsServer.markDirty();
+        boolean fits = s.personalFits(team, player);
+        // места нет: ответить «да» нельзя, каждый день об этом не напоминаем, вопрос придёт, когда место появится
+        if (!fits && !joined) return;
+        s.askedPersonal(player);
         if (ClaimsNet.accepts(p)) ClaimsNet.send(p, new ClaimsNet.Question(JOIN, n, fits, Commands.teamName(s, team).getString(), "", 0));
         else p.sendSystemMessage(Msg.t("personal.ask", "You have personal land: %s chunks. /claims personal give gives it to the team, /claims personal keep keeps it", n));
     }

@@ -49,6 +49,20 @@ class DenyLogTest {
         assertTrue(Files.isRegularFile(dir.resolve(OTHER + ".jsonl")), "своя запись у каждой команды");
     }
 
+    /** Журнал личной земли идёт за игроком на новый UUID, записи нового на месте. */
+    @Test
+    void movesWithThePlayer(@TempDir Path dir) {
+        DenyLog log = new DenyLog(dir, () -> now, Runnable::run);
+        log.add(TEAM, PLAYER, "Grib_ok", false, Reason.BUILD, "minecraft:overworld", 0, 64, 0);
+        now += 1000;
+        log.add(OTHER, PLAYER, "Grib_ok", false, Reason.USE, "minecraft:overworld", 0, 64, 0);
+        for (int i = 0; i < 2; i++) {
+            log.move(TEAM, OTHER);
+            assertEquals(List.of("use", "build"), log.recent(OTHER, 10).stream().map(DenyLog.Entry::reason).toList());
+            assertTrue(log.recent(TEAM, 10).isEmpty());
+        }
+    }
+
     @Test
     void pendingIsSeenBeforeFlushAndOldLinesArePruned(@TempDir Path dir) throws IOException {
         DenyLog log = new DenyLog(dir, () -> now, Runnable::run);

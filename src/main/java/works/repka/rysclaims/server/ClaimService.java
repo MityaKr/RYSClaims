@@ -766,6 +766,26 @@ public final class ClaimService {
         return bits;
     }
 
+    /**
+     * Что земля команды открывает союзу, биты {@code Rights.Action} по порядку: права команды и свои права участков вместе,
+     * открытое хоть где-то открыто. Настройка сервера «союзники» учтена: при {@code NONE} союз ничем не лучше чужих.
+     */
+    public int allyBits(UUID owner) {
+        Settings s = settings.get();
+        if (!s.protection) return (1 << Rights.Action.values().length) - 1;
+        Rights.Relation rel = s.allyMode == Settings.AllyMode.NONE ? Rights.Relation.OTHER : Rights.Relation.ALLY;
+        TeamLand land = data.land(owner);
+        int bits = allyBits(land == null ? s.defaultRights : land.rights, rel);
+        if (land != null) for (Plot p : land.plots.values()) if (p.rights != null) bits |= allyBits(p.rights, rel);
+        return bits;
+    }
+
+    private static int allyBits(Rights rights, Rights.Relation rel) {
+        int bits = 0;
+        for (Rights.Action a : Rights.Action.values()) if (rights.allows(a, rel, null)) bits |= 1 << a.ordinal();
+        return bits;
+    }
+
     private @Nullable String role(UUID player, UUID owner, Rights.Relation rel, @Nullable TeamLand land) {
         if (rel != Rights.Relation.TEAM || player.equals(owner)) return null;
         if (land != null && land.legacyMembers.contains(player)) return player.equals(land.legacyOwner) ? Rights.LEADER : Rights.MEMBER;
@@ -953,7 +973,7 @@ public final class ClaimService {
      */
     public boolean joined(UUID team, UUID player) {
         if (team.equals(player) || data.claimed(player) == 0) return false;
-        if (data.claimed(team) + data.claimed(player) > limits(team).claims) return false;
+        if (!personalFits(team, player)) return false;
         var moved = data.transfer(player, team);
         // только эти чанки игрок может забрать при уходе; снятое в аренду остаётся в аренде, теперь у команды
         for (Map.Entry<String, LongList> e : moved.entrySet()) {
@@ -972,6 +992,27 @@ public final class ClaimService {
         if (teams.teamOf(player).equals(player) || data.claimed(player) == 0) return false;
         PlayerBonus b = data.bonus(player);
         return b == null || !b.keepPersonal;
+    }
+
+    /** Вопрос о личной земле без ответа повторяется при входе не чаще раза в сутки. */
+    public static final long ASK_MS = 24L * 3600 * 1000;
+
+    /** Пора ли спросить: игрок не ответил, и с прошлого раза прошли сутки. */
+    public boolean askPersonal(UUID player) {
+        if (!personalPending(player)) return false;
+        PlayerBonus b = data.bonus(player);
+        return b == null || b.askedAt == 0 || clock.getAsLong() - b.askedAt >= ASK_MS;
+    }
+
+    /** Вопрос ушёл игроку. */
+    public void askedPersonal(UUID player) {
+        data.bonusOrCreate(player).askedAt = clock.getAsLong();
+        hooks.dirty();
+    }
+
+    /** Влезет ли личная земля игрока в лимит команды. */
+    public boolean personalFits(UUID team, UUID player) {
+        return data.claimed(team) + data.claimed(player) <= limits(team).claims;
     }
 
     /** «Оставить себе»: земля остаётся личной и закрыта для правок, пока игрок в команде. */
@@ -1578,6 +1619,155 @@ public final class ClaimService {
     /** Участок принимающей, появившийся после слияния (номер не меньше снимка): это перенесённые участки уходящей, их убираем. */
     private static boolean isTransferredPlot(Merge m, int id) {
         return id >= m.intoPlots.nextPlot();
+    }
+
+    // ---- перенос игрока на новый UUID ({@link ClaimMove}) ----
+
+    /**
+     * Что записано за UUID игрока. {@code authored}: чанки, занятые им для команды; {@code records}: земля команды FTB без
+     * пары и распавшихся команд, где он был участником.
+     */
+    public record Traces(int claims, int forced, int bonusClaims, int bonusForce, int trusted, int leases, int authored, int records) {
+        public boolean none() {
+            return equals(new Traces(0, 0, 0, 0, 0, 0, 0, 0));
+        }
+    }
+
+    public Traces traces(UUID player) {
+        var b = data.bonus(player);
+        int trusted = 0, records = 0;
+        for (TeamLand l : data.lands().values()) {
+            if (l.trusted.contains(player)) trusted++;
+            if (l.legacyMembers.contains(player) || player.equals(l.legacyOwner)) records++;
+        }
+        for (Map<UUID, String> were : former.values()) if (were.containsKey(player)) records++;
+        return new Traces(data.claimed(player), data.forced(player), b == null ? 0 : b.claims, b == null ? 0 : b.force, trusted,
+            leases(player).size(), data.authored(player), records);
+    }
+
+    /**
+     * Всё, что записано за {@code from}, теперь за {@code to}. Земля и доступы только складываются, чужого не теряет никто.
+     * Возвращает, на скольких чанках снята прогрузка: только если у нового была своя и вместе они выше его лимита.
+     */
+    public int movePlayer(UUID from, UUID to) {
+        if (from.equals(to)) return 0;
+        int ownForced = data.forced(to);
+        data.moveBonus(from, to);
+        data.reauthor(from, to);
+        java.util.Set<UUID> touched = data.replaceMentions(from, to);
+        Map<String, LongList> moved = data.movePersonal(from, to);
+        moveLeases(from, to, true);
+        for (net.minecraft.nbt.Tag x : data.archive()) {
+            if (!(x instanceof net.minecraft.nbt.CompoundTag t)) continue;
+            if (t.hasUUID("team") && t.getUUID("team").equals(from)) t.putUUID("team", to);
+            net.minecraft.nbt.CompoundTag old = null, own = null;
+            net.minecraft.nbt.ListTag members = t.getList("members", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for (net.minecraft.nbt.Tag y : members) {
+                if (!(y instanceof net.minecraft.nbt.CompoundTag m) || !m.hasUUID("id")) continue;
+                if (m.getUUID("id").equals(from)) old = m;
+                else if (m.getUUID("id").equals(to)) own = m;
+            }
+            if (old == null) continue;
+            if (own != null) members.remove(own);
+            old.putUUID("id", to);
+        }
+        readFormer();
+        bypass.remove(from);
+        int before = data.forced(to);
+        if (ownForced > 0) trimForce(to, moved);
+        after(from, to, moved);
+        touched.add(to);
+        touched.add(teams.teamOf(to));
+        for (UUID team : touched) hooks.landChanged(team);
+        hooks.accessChanged();
+        return before - data.forced(to);
+    }
+
+    /**
+     * Земля команды из одного, которую новый UUID оставляет при замене: {@code take} переходит команде переезжающего,
+     * {@code claims} чанков, из них {@code forced} с прогрузкой; {@code freed} не влезли в лимит и освободятся, на
+     * {@code unforced} прогрузка снимется, {@code returned} арендованных вернутся хозяевам.
+     */
+    public record Heritage(Map<String, LongList> take, int claims, int forced, int freed, int unforced, int returned) {
+        public boolean none() {
+            return claims == 0 && freed == 0 && returned == 0;
+        }
+    }
+
+    /**
+     * Что достанется команде {@code into} от команды {@code gone}. Ничего не меняет. Лимит как после переноса: у игрока
+     * большая из двух личных добавок. Первыми идут участки с прогрузкой и большие, внутри участка чанки от середины.
+     */
+    public Heritage heritage(UUID gone, UUID into, UUID from, UUID to) {
+        var a = data.bonus(from);
+        var b = data.bonus(to);
+        PlayerBonus both = new PlayerBonus(Math.max(a == null ? 0 : a.claims, b == null ? 0 : b.claims), Math.max(a == null ? 0 : a.force, b == null ? 0 : b.force));
+        Limits limit = Limits.of(settings.get(), data.land(into), teams.members(into), teams.leader(into),
+            id -> id.equals(from) || id.equals(to) ? both : data.bonus(id));
+        int room = limit.claims - data.claimed(into), load = limit.force - data.forced(into), returned = 0, forced = 0;
+        java.util.List<Claim> own = new java.util.ArrayList<>();
+        for (String dim : data.dimensions()) {
+            for (Claim c : data.claims(dim).values()) {
+                if (!c.team().equals(gone)) continue;
+                var lease = leaseOf(gone, dim, c.pos());
+                if (lease != null) {
+                    returned++;
+                    // участок снят у самой принимающей команды: он вернётся ей раньше, чем придёт остальное
+                    if (lease.getUUID("owner").equals(into)) {
+                        room--;
+                        if (c.force()) load--;
+                    }
+                } else if (!c.releasing()) {
+                    own.add(c);
+                    if (c.force()) forced++;
+                }
+            }
+        }
+        // участок: чанков, прогруженных, сумма x, сумма z
+        Map<Integer, long[]> plots = new HashMap<>();
+        for (Claim c : own) {
+            long[] p = plots.computeIfAbsent(c.plot(), k -> new long[4]);
+            p[0]++;
+            if (c.force()) p[1]++;
+            p[2] += Chunks.x(c.pos());
+            p[3] += Chunks.z(c.pos());
+        }
+        java.util.function.ToDoubleFunction<Claim> far = c -> {
+            long[] p = plots.get(c.plot());
+            return Math.hypot(Chunks.x(c.pos()) - (double) p[2] / p[0], Chunks.z(c.pos()) - (double) p[3] / p[0]);
+        };
+        own.sort(java.util.Comparator.comparing((Claim c) -> plots.get(c.plot())[1] == 0)
+            .thenComparing(c -> -plots.get(c.plot())[0]).thenComparing(Claim::plot).thenComparing(c -> !c.force())
+            .thenComparingDouble(far).thenComparing(Claim::pos));
+        Map<String, LongList> take = new LinkedHashMap<>();
+        int claims = Math.max(0, Math.min(room, own.size())), taken = 0;
+        for (Claim c : own.subList(0, claims)) {
+            take.computeIfAbsent(c.dimension(), d -> new LongArrayList()).add(c.pos());
+            if (c.force()) taken++;
+        }
+        taken = Math.max(0, Math.min(taken, load));
+        return new Heritage(take, claims, taken, own.size() - claims, forced - taken, returned);
+    }
+
+    /**
+     * Земля команды {@code gone}, которую игрок {@code to} оставил при замене, переходит команде {@code into} в пределах
+     * лимита ({@link #heritage}); снятое в аренду возвращается хозяевам, сданное теперь сдаёт {@code into}. Остаток
+     * освобождается, как при распаде команды: неделю защищён, {@code to} им пользуется, но прогрузки на нём нет.
+     */
+    public Heritage inherit(UUID gone, UUID into, UUID to, String name) {
+        Heritage h = heritage(gone, into, to, to);
+        for (net.minecraft.nbt.CompoundTag l : leases(gone)) if (l.getUUID("tenant").equals(gone)) finishLease(l);
+        data.transferPart(gone, into, h.take);
+        moveLeases(gone, into, true);
+        trimForce(into, h.take);
+        after(gone, into, h.take);
+        for (String dim : data.dimensions()) {
+            for (Claim c : data.claims(dim).values()) if (c.team().equals(gone)) data.setForce(c, false);
+        }
+        leaving.put(gone, new LinkedHashMap<>(Map.of(to, Rights.LEADER)));
+        disbanded(gone, name);
+        accessEdited(into);
+        return h;
     }
 
     private void after(UUID from, UUID to, Map<String, LongList> moved) {

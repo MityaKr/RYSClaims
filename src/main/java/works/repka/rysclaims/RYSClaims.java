@@ -62,6 +62,7 @@ public final class RYSClaims {
         TeamsApi.listen(new TeamHooks());
         // переезд с FTB Chunks: шаг ядра, порядок 30
         Migrations.register(new ClaimsStep());
+        works.repka.ryscore.player.PlayerMoves.register(new works.repka.rysclaims.server.ClaimMove());
 
         // земля поднимается раньше переезда ядра (ServerStartedEvent) и раньше остальных модов
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, (ServerStartingEvent e) -> ClaimsServer.start(e.getServer()));

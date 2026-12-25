@@ -261,6 +261,118 @@ public final class ClaimData {
         return moved;
     }
 
+    // ---- перенос игрока на новый UUID ----
+
+    /** Чанков, которые игрок занял не для себя: в них он только записан. */
+    public int authored(UUID player) {
+        int n = 0;
+        for (Long2ObjectOpenHashMap<Claim> dim : dims.values()) {
+            for (Claim c : dim.values()) if (player.equals(c.by) && !player.equals(c.team)) n++;
+        }
+        return n;
+    }
+
+    /** У чанков игрока новый автор: по нему ушедший забирает принесённое в команду. */
+    public void reauthor(UUID from, UUID to) {
+        for (Long2ObjectOpenHashMap<Claim> dim : dims.values()) {
+            for (Claim c : dim.values()) {
+                if (!from.equals(c.by)) continue;
+                c.by = to;
+                changed(c);
+            }
+        }
+    }
+
+    /**
+     * Личная земля игрока переходит на его новый UUID ({@link #transfer}) вместе с настройками. Есть у нового своя земля
+     * или свои настройки: они остаются, а права старого уходят на его участки, иначе сундуки открылись бы по чужой таблице.
+     */
+    public Map<String, LongList> movePersonal(UUID from, UUID to) {
+        TeamLand src = teams.get(from), had = teams.get(to);
+        if (src == null) return Map.of();
+        boolean fresh = had == null || !had.worthSaving(defaults);
+        if (!fresh && !src.rights.equals(had.rights)) {
+            for (Plot p : src.plots.values()) if (p.rights == null) p.rights = src.rights.copy();
+        }
+        Map<String, LongList> moved = transfer(from, to);
+        TeamLand dst = landOrCreate(to);
+        if (fresh) {
+            dst.rights = src.rights.copy();
+            for (TeamLand.Flag f : TeamLand.Flag.values()) dst.flag(f, src.flag(f));
+            dst.loadMode = src.loadMode;
+            dst.loadHours = src.loadHours;
+            dst.visibility = src.visibility;
+            dst.logFeed = src.logFeed;
+            dst.logToast = src.logToast;
+            dst.overSince = src.overSince;
+            dst.idleWarned = src.idleWarned;
+        }
+        dst.lastSeen = Math.max(dst.lastSeen, src.lastSeen);
+        dst.trusted.addAll(src.trusted);
+        dst.trusted.remove(to);
+        for (String n : src.machineNames) if (!dst.machineNames.contains(n)) dst.machineNames.add(n);
+        teams.remove(from);
+        return moved;
+    }
+
+    /**
+     * Часть земли {@code from} переходит {@code to}: участки под новыми номерами с теми же именами и своими правами, добавка
+     * команды и остальные чанки остаются.
+     */
+    public void transferPart(UUID from, UUID to, Map<String, LongList> chunks) {
+        TeamLand src = landOrCreate(from), dst = landOrCreate(to);
+        Map<Integer, Integer> remap = new HashMap<>();
+        chunks.forEach((dim, list) -> {
+            for (long chunk : list) {
+                Claim old = get(dim, chunk);
+                if (old == null || !old.team.equals(from)) continue;
+                Plot p = src.plots.get(old.plot);
+                int id = p == null ? 0 : remap.computeIfAbsent(p.id, k -> {
+                    int next = dst.nextPlot++;
+                    dst.plots.put(next, p.copy(next));
+                    return next;
+                });
+                reassign(dim, chunk, to);
+                get(dim, chunk).plot = id;
+            }
+        });
+        homes.replaceAll((sub, team) -> team.equals(from) ? to : team);
+    }
+
+    /** Личная добавка: большая из двух, а не сумма: оператор мог уже выдать её новому вручную. */
+    public void moveBonus(UUID from, UUID to) {
+        PlayerBonus old = players.remove(from);
+        if (old == null) return;
+        PlayerBonus b = bonusOrCreate(to);
+        b.claims = Math.max(b.claims, old.claims);
+        b.force = Math.max(b.force, old.force);
+        b.keepPersonal |= old.keepPersonal;
+        b.askedAt = Math.max(b.askedAt, old.askedAt);
+    }
+
+    /** Игрок в списках чужой земли (доверенные, участники команды FTB) и дома построек Sable. Возвращает земли, где он был. */
+    public java.util.Set<UUID> replaceMentions(UUID from, UUID to) {
+        java.util.Set<UUID> out = new java.util.LinkedHashSet<>();
+        for (TeamLand l : teams.values()) {
+            boolean hit = replace(l.trusted, from, to) | replace(l.legacyMembers, from, to);
+            if (from.equals(l.legacyOwner)) {
+                l.legacyOwner = to;
+                hit = true;
+            }
+            if (hit) out.add(l.id);
+        }
+        homes.replaceAll((sub, team) -> team.equals(from) ? to : team);
+        return out;
+    }
+
+    private static boolean replace(java.util.Set<UUID> set, UUID from, UUID to) {
+        if (!set.contains(from)) return false;
+        List<UUID> all = new ArrayList<>(set);
+        set.clear();
+        for (UUID id : all) set.add(id.equals(from) ? to : id);
+        return true;
+    }
+
     /** Снимок участков команды: таблица участков и номер участка у каждого её чанка (для отмены слияния). */
     public record PlotSnapshot(Map<Integer, Plot> plots, int nextPlot, Map<String, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> chunks) {}
 
@@ -434,7 +546,10 @@ public final class ClaimData {
             b.putInt("bonusClaims", e.getValue().claims);
             b.putInt("bonusForce", e.getValue().force);
             if (e.getValue().keepPersonal) b.putBoolean("keepPersonal", true);
-            if (e.getValue().asked) b.putBoolean("asked", true);
+            if (e.getValue().askedAt != 0) {
+                b.putLong("askedAt", e.getValue().askedAt);
+                b.putBoolean("asked", true); // его читают версии до 0.2.18
+            }
             p.put(e.getKey().toString(), b);
         }
         tag.put("players", p);
@@ -488,7 +603,8 @@ public final class ClaimData {
             CompoundTag b = players.getCompound(key);
             PlayerBonus pb = new PlayerBonus(b.getInt("bonusClaims"), b.getInt("bonusForce"));
             pb.keepPersonal = b.getBoolean("keepPersonal");
-            pb.asked = b.getBoolean("asked");
+            // до 0.2.18 было одно «спрошен навсегда»: такой игрок услышит вопрос ещё раз
+            pb.askedAt = b.getLong("askedAt");
             data.players.put(id, pb);
         }
         data.archive = tag.getList("archive", Tag.TAG_COMPOUND).copy();
