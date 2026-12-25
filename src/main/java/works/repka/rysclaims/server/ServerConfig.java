@@ -25,6 +25,8 @@ public final class ServerConfig {
     private static final ModConfigSpec.ConfigValue<String> DEF_BUILD, DEF_OPEN, DEF_USE, DEF_ENTITY;
 
     private static volatile Settings cached;
+    /** Сколько раз снимок сбрасывали: снимок, собранный до сброса, не запоминается. */
+    private static int resets;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -98,14 +100,66 @@ public final class ServerConfig {
     }
 
     /** Сбрасывает снимок: зовётся при загрузке и правке файла. */
-    public static void invalidate() {
+    public static synchronized void invalidate() {
+        resets++;
         cached = null;
+    }
+
+    private static synchronized int resets() {
+        return resets;
+    }
+
+    private static synchronized void remember(Settings s, int at) {
+        if (at == resets) cached = s;
+    }
+
+    /** Файл перечитан другим потоком: значения взять заново уже в главном, прочитанное вперемешку с ним не оставлять. */
+    static void reread() {
+        if (SPEC.isLoaded()) SPEC.afterReload();
+        invalidate();
+    }
+
+    private static java.util.concurrent.locks.Lock fileLock;
+
+    /**
+     * Замок, под которым игра перечитывает этот файл (0.2.19). Слежение за файлами читает его в своём потоке и ставит
+     * прочитанное целиком: правка из окна между чтением и подменой пропадала, а следующая правка записывала потерю в файл.
+     * Своего метода у игры для этого нет, замок берётся из {@code ModConfig}; не вышло, значит правка идёт без него, как раньше.
+     */
+    private static java.util.concurrent.locks.Lock fileLock() {
+        if (fileLock != null) return fileLock;
+        try {
+            for (var c : net.neoforged.fml.config.ModConfigs.getModConfigs(works.repka.rysclaims.RYSClaims.MODID)) {
+                if (c.getSpec() != SPEC) continue;
+                var f = net.neoforged.fml.config.ModConfig.class.getDeclaredField("lock");
+                f.setAccessible(true);
+                fileLock = (java.util.concurrent.locks.Lock) f.get(c);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            works.repka.rysclaims.RYSClaims.LOG.warn("[rysclaims] no lock for the settings file, edits may race with its reload: {}", e.toString());
+        }
+        if (fileLock == null) fileLock = new java.util.concurrent.locks.ReentrantLock();
+        return fileLock;
+    }
+
+    /** Поменять значения и записать файл так, чтобы перечитывание не вклинилось. */
+    private static void edit(Runnable change) {
+        var lock = fileLock();
+        lock.lock();
+        try {
+            change.run();
+            SPEC.save();
+        } finally {
+            lock.unlock();
+            invalidate();
+        }
     }
 
     /** Настройки одним снимком. До загрузки файла (или вне сервера) значения по умолчанию. */
     public static Settings snapshot() {
         Settings s = cached;
         if (s != null) return s;
+        int at = resets();
         s = new Settings();
         if (SPEC.isLoaded()) {
             s.claimsPerTeam = CLAIMS.get();
@@ -146,7 +200,7 @@ public final class ServerConfig {
             r.set(Rights.Action.USE, preset(DEF_USE));
             r.set(Rights.Action.ENTITY, preset(DEF_ENTITY));
             s.defaultRights = r;
-            cached = s;
+            remember(s, at);
         }
         return s;
     }
@@ -170,6 +224,10 @@ public final class ServerConfig {
     /** Записывает настройки в файл (перенос настроек FTB). */
     public static void write(Settings s) {
         if (!SPEC.isLoaded()) return;
+        edit(() -> put(s));
+    }
+
+    private static void put(Settings s) {
         CLAIMS.set(s.claimsPerTeam);
         FORCE.set(s.forcePerTeam);
         CLAIMS_MEMBER.set(s.claimsPerMember);
@@ -202,8 +260,6 @@ public final class ServerConfig {
         DEF_OPEN.set(s.defaultRights.presetOf(Rights.Action.OPEN).key());
         DEF_USE.set(s.defaultRights.presetOf(Rights.Action.USE).key());
         DEF_ENTITY.set(s.defaultRights.presetOf(Rights.Action.ENTITY).key());
-        SPEC.save();
-        invalidate();
     }
 
     /**
@@ -253,23 +309,24 @@ public final class ServerConfig {
         if (!SPEC.isLoaded()) return false;
         ModConfigSpec.ConfigValue<?> v = editable().get(key);
         if (v == null) return false;
+        Runnable change;
         try {
             if (v instanceof ModConfigSpec.IntValue iv) {
                 int n = Integer.parseInt(value.trim());
                 if (!iv.getSpec().test(n)) return false;
-                iv.set(n);
+                change = () -> iv.set(n);
             } else if (v instanceof ModConfigSpec.BooleanValue bv) {
-                bv.set(Boolean.parseBoolean(value.trim()));
+                boolean b = Boolean.parseBoolean(value.trim());
+                change = () -> bv.set(b);
             } else {
                 ModConfigSpec.ConfigValue<String> sv = (ModConfigSpec.ConfigValue<String>) v;
                 if (!sv.getSpec().test(value)) return false;
-                sv.set(value);
+                change = () -> sv.set(value);
             }
         } catch (RuntimeException e) {
             return false;
         }
-        SPEC.save();
-        invalidate();
+        edit(change);
         return true;
     }
 

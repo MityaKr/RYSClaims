@@ -104,6 +104,7 @@ public final class ClaimsServer {
         ticks++;
         if (settingsPending) {
             settingsPending = false;
+            ServerConfig.reread();
             settingsChanged();
         }
         if (ticks % 20 == 0) {

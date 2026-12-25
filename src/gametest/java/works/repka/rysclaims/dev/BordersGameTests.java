@@ -23,6 +23,7 @@ import works.repka.rysclaims.server.ClaimService;
 import works.repka.rysclaims.server.ClaimsServer;
 import works.repka.rysclaims.server.DenyLog;
 import works.repka.rysclaims.server.Loader;
+import works.repka.rysclaims.server.ServerConfig;
 
 /**
  * З2, часть 2, на тестовом сервере: вода и огонь через границу, снаряд игрока по блоку, журнал отказов, перехваты
@@ -105,6 +106,52 @@ public final class BordersGameTests {
         } finally {
             free(level, foreign, ownNext);
         }
+        done(h);
+    }
+
+    /**
+     * Настройки из окна не теряются, пока игра перечитывает файл (0.2.19): слежение за файлом читает его в своём потоке, и
+     * раньше прочитанное до правки ложилось поверх неё, а следующая правка записывала потерю в файл. Перечитывает тот же
+     * {@code ConfigWatcher}, что и в игре, без остановки.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void settingsSurviveReread(GameTestHelper h) throws Exception {
+        var config = net.neoforged.fml.config.ModConfigs.getModConfigs(RYSClaims.MODID).stream()
+            .filter(c -> c.getSpec() == ServerConfig.SPEC).findFirst().orElseThrow();
+        var make = Class.forName("net.neoforged.fml.config.ConfigWatcher")
+            .getDeclaredConstructor(net.neoforged.fml.config.ModConfig.class, java.nio.file.Path.class, ClassLoader.class);
+        make.setAccessible(true);
+        Runnable watcher = (Runnable) make.newInstance(config, config.getFullPath(), Thread.currentThread().getContextClassLoader());
+        var stop = new java.util.concurrent.atomic.AtomicBoolean();
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        Thread t = new Thread(() -> {
+            while (!stop.get()) {
+                watcher.run();
+                reads.incrementAndGet();
+            }
+        }, "rysclaims-test-reread");
+        t.setDaemon(true);
+        var was = ServerConfig.values();
+        String lost = null;
+        t.start();
+        try {
+            for (int i = 1; i <= 100 && lost == null; i++) {
+                String v = String.valueOf(i);
+                if (!ServerConfig.set("logDays", v) || !ServerConfig.set("idleDaysBeforeUnforce", v)) lost = "правка " + i + " не принята";
+                var now = ServerConfig.values();
+                var s = ServerConfig.snapshot();
+                if (!v.equals(now.get("logDays")) || !v.equals(now.get("idleDaysBeforeUnforce")) || s.logDays != i || s.idleUnforceDays != i)
+                    lost = "правка " + i + " потеряна: в файле " + now.get("logDays") + " и " + now.get("idleDaysBeforeUnforce")
+                        + ", в снимке " + s.logDays + " и " + s.idleUnforceDays;
+            }
+        } finally {
+            stop.set(true);
+            t.join(5000);
+            ServerConfig.set("logDays", was.get("logDays"));
+            ServerConfig.set("idleDaysBeforeUnforce", was.get("idleDaysBeforeUnforce"));
+        }
+        if (lost != null) h.fail(lost + " (перечитан " + reads.get() + " раз)");
+        if (reads.get() < 5) h.fail("файл почти не перечитывался: " + reads.get());
         done(h);
     }
 

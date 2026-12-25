@@ -50,6 +50,8 @@ public final class MigrateGameTests {
         others.replaceWith(live);
         live.clear();
         Settings before = ServerConfig.snapshot();
+        // шаг мог не писать настройки, тогда снимок ниже тот же самый и правка режима ушла бы в файл навсегда
+        Settings.LoadMode mode = before.maxLoad;
         try {
             // своя папка мира на прогон: отметка «сделано» ядра лежит в <мир>/rys и пережила бы остановку сервера,
             // а второй прогон в том же мире получил бы «пропущен, уже сделан» вместо переноса
@@ -82,6 +84,7 @@ public final class MigrateGameTests {
             if (refused.status() != Migrations.Status.FAILED) h.fail("откат после правки прошёл: " + refused);
             s.release(null, team, "minecraft:overworld", LongArrayList.of(works.repka.rysclaims.data.Chunks.pack(500, 500)), true);
         } finally {
+            before.maxLoad = mode;
             ServerConfig.write(before);
             live.clear();
             live.replaceWith(others);
