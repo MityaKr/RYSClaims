@@ -59,6 +59,7 @@ public final class ClaimsClient {
                 .label(Component.translatable("rysclaims.dock")).description(() -> Component.translatable("rysclaims.dock.description"))
                 .tile(0xFFD9714F).icon(Icons.Shape.SHIELD).key(OPEN).order(21).action(LandScreen::open).register()));
         }
+        ClaimsSettings.register();
         LandLayer.register();
         // земля внутри окна карты: режим «Занять» и вкладка «Земля» (З7, ядро 1.12)
         LandMap.register();

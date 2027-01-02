@@ -1,5 +1,13 @@
 # Изменения RYSClaims
 
+## 0.2.22 (02.01.2027)
+
+- Правила земли для всего сервера переехали в общее окно «Настройки RYS», страница «Приват»: разделы, пояснения, поиск, точка у изменённого и «Вернуть». Пункт «Сервер» в окне земли ведёт туда. Значения остались прежние.
+- В своём окне земли появилась шестерёнка настроек.
+- Нужно ядро RYSCore 1.35.0.
+- EN: Land rules for the whole server moved to the shared "RYS settings" window, page "Land": sections, explanations, search, a mark at changed ones and "Reset". The "Server" item of the land window leads there. Values are kept.
+- EN: The land window has a settings gear. Needs RYSCore 1.35.0.
+
 ## 0.2.21 (25.12.2026)
 
 - Приглашение в команду и другие уведомления больше не закрывают вкладки окна земли: на участках, правах, журнале и у оператора они встают внизу окна.

@@ -215,10 +215,10 @@ public final class LandView {
             case PLOTS -> plots(g, t, h, mx, my);
             case RIGHTS -> rights(g, t, h, mx, my);
             case LOG -> journal(g, t, h, mx, my);
-            case SERVER -> server(g, t, h, mx, my);
+            case SERVER -> {}
             case TEAMS -> teams(g, t, h, mx, my);
         }
-        boolean lists = presetDrop.open || dimDrop.open || visDrop.open || menuOpen() || adminOpen != null;
+        boolean lists = presetDrop.open || dimDrop.open || visDrop.open || menuOpen();
         if (tip != null && !lists && dialog == null) Kit.tooltip(g, t, tip, mx, my);
         if (dialog != null) Kit.dialog(g, t, hits, dialog, mx, my);
     }
@@ -235,6 +235,11 @@ public final class LandView {
         return false;
     }
 
+    /** Общие настройки семьи: оператору на странице «Приват». */
+    private static void settings() {
+        works.repka.ryscore.settings.SettingsScreen.open(Minecraft.getInstance().screen, ClaimsSettings.home());
+    }
+
     private void header(GuiGraphics g, Theme t, int mx, int my) {
         int y = wy;
         Draw.round(g, wx + 8, y + 7, 14, 14, 4, SHIELD_TILE);
@@ -246,6 +251,11 @@ public final class LandView {
         int tx = (int) (bx + Draw.labelWidth(shown, 15, Weight.SEMIBOLD) + 9);
         Kit.sectionTab(g, t, hits, tx, y, HEADER, Words.t("screen.tab"), true, mx, my, () -> {});
         Kit.close(g, t, hits, wx + ww - 7 - 18, y + 5, mx, my, host::close);
+        int gx = wx + ww - 7 - 18 - 22;
+        boolean hot = Kit.over(mx, my, gx, y + 5, 18, 18);
+        Kit.iconButton(g, t, gx, y + 5, 18, hot);
+        Icons.draw(g, Icons.Shape.GEAR, gx + 4.5f, y + 9.5f, 9, hot ? t.c("accent") : t.c("button.fg"));
+        hits.add(gx, y + 5, 18, 18, b -> settings());
         Kit.divider(g, t, wx, wy + HEADER - 0.5f, ww);
     }
 
@@ -288,13 +298,16 @@ public final class LandView {
     }
 
     private void setPage(Page p) {
+        if (p == Page.SERVER) {
+            settings();
+            return;
+        }
         page = p;
         lastPage = p;
         presetDrop.close();
         dimDrop.close();
         visDrop.close();
         for (Kit.Dropdown d : menus.values()) d.close();
-        for (Kit.Dropdown d : adminDrops.values()) d.close();
     }
 
     // ---- полотно ----
@@ -1959,210 +1972,12 @@ public final class LandView {
         return (int) ly + 6;
     }
 
-    // ---- оператор: сервер и команды (макеты 51, 52, 52b, 53) ----
+    // ---- оператор: команды (макет 53); правила сервера на странице «Приват» общих настроек, {@link ClaimsSettings} ----
 
-    private final Map<String, Kit.Dropdown> adminDrops = new HashMap<>();
-    private @Nullable String adminOpen;
     private int teamScroll;
 
-    /** Настройки сервера до правки (первое значение за полминуты): «Вернуть · 30 с», как у прав (разбор скептика 18.11). */
-    private final Map<String, String> serverUndo = new java.util.LinkedHashMap<>();
-    private long serverUndoUntil;
-
     private void adminEdit(String kind, String key, String value) {
-        if ("setting".equals(kind)) {
-            ClaimsNet.AdminState a = LandCache.admin();
-            if (System.currentTimeMillis() > serverUndoUntil) serverUndo.clear();
-            if (a != null && !serverUndo.containsKey(key)) serverUndo.put(key, a.get(key));
-            serverUndoUntil = System.currentTimeMillis() + UNDO_MS;
-        }
         LandCache.send(new ClaimsNet.AdminEdit(kind, key, value));
-    }
-
-    /** Вернуть настройки сервера, какими они были до правок последних 30 секунд. */
-    private void serverUndo() {
-        for (Map.Entry<String, String> e : serverUndo.entrySet()) {
-            LandCache.send(new ClaimsNet.AdminEdit("setting", e.getKey(), e.getValue()));
-        }
-        serverUndo.clear();
-        serverUndoUntil = 0;
-    }
-
-    /** Карточка настроек: рамка, заголовок капсом. Возвращает y первой строки. */
-    private int adminCard(GuiGraphics g, Theme t, int x, int y, int w, int h, String title) {
-        Draw.roundBox(g, x, y, w, h, 6, t.c("card.bg"), t.c("card.border"));
-        Kit.caps(g, t, title, x + 8, y + 8, 10.5f, 0.44f);
-        return y + 16;
-    }
-
-    private void numberRow(GuiGraphics g, Theme t, ClaimsNet.AdminState a, int x, int y, int w, String key, int step, int mx, int my) {
-        Draw.label(g, Words.t("admin.s." + key), x, y + 6, 12, Weight.REGULAR, t.c("text.primary"));
-        int v;
-        try {
-            v = Integer.parseInt(a.get(key));
-        } catch (NumberFormatException e) {
-            v = 0;
-        }
-        int value = v;
-        Kit.stepper(g, t, hits, x + w - 62, y, 62, Integer.toString(v), mx, my,
-            () -> adminEdit("setting", key, Integer.toString(Math.max(0, value - step))), () -> adminEdit("setting", key, Integer.toString(value + step)));
-    }
-
-    private void toggleRow(GuiGraphics g, Theme t, ClaimsNet.AdminState a, int x, int y, int w, String key, int mx, int my) {
-        Draw.label(g, Words.t("admin.s." + key), x, y + 6, 12, Weight.REGULAR, t.c("text.primary"));
-        boolean on = Boolean.parseBoolean(a.get(key));
-        int tx = x + w - 18;
-        Kit.toggle(g, t, tx, y + 2, on, Kit.over(mx, my, tx, y + 2, 18, 10));
-        hits.add(tx, y + 2, 18, 10, b -> adminEdit("setting", key, Boolean.toString(!on)));
-    }
-
-    /** Строка с выбором одного из значений; подписи значений по ключам {@code admin.v.<ключ>.<значение>}. */
-    private void choiceRow(GuiGraphics g, Theme t, ClaimsNet.AdminState a, int x, int y, int w, String key, String[] options, int mx, int my) {
-        Draw.label(g, Words.t("admin.s." + key), x, y + 6, 12, Weight.REGULAR, t.c("text.primary"));
-        String cur = a.get(key).toLowerCase(java.util.Locale.ROOT);
-        String label = Words.t("admin.v." + key + "." + cur);
-        Kit.Dropdown d = adminDrops.computeIfAbsent(key, k -> new Kit.Dropdown());
-        int dw = Kit.dropdownWidth(label, 96);
-        Kit.dropdown(g, t, hits, d, x + w - dw, y, 96, label, false, mx, my);
-        if (d.open) adminOpen = key;
-    }
-
-    private static final String[] OWNERLESS = {"own", "never", "always"}, CROSS = {"false", "true"}, PVP = {"always", "team", "never"},
-        ALLY = {"team", "all", "none"}, LOAD = {"online", "always"}, PRESET = {"team", "team_and_allies", "open"};
-
-    /** «Сервер»: второй ряд показывает редкие настройки (буфер, простой, передача участков) вместо прав новых команд. */
-    private boolean serverDetail;
-
-    private void server(GuiGraphics g, Theme t, ClaimsNet.Hello h, int mx, int my) {
-        LandCache.wantAdmin(4000);
-        ClaimsNet.AdminState a = LandCache.admin();
-        int x = wx + 12, top = wy + HEADER + BAR + 4, w = ww - 24;
-        if (a == null) {
-            String text = Words.t("screen.waiting");
-            Draw.label(g, text, x + (w - Draw.labelWidth(text, 12.5f, Weight.REGULAR)) / 2f, top + 60, 12.5f, Weight.REGULAR, t.c("text.muted"));
-            return;
-        }
-        adminOpen = null;
-        // «Подробно» в строке пилюль справа: редкие настройки (разбор логики 19.11, раздел 5, пункт 9)
-        String more = Words.t(serverDetail ? "admin.basic" : "admin.more");
-        int mw = (int) Kit.buttonWidth(more, 12);
-        Kit.button(g, t, hits, wx + ww - 14 - mw, wy + HEADER + 6, mw, 14, more, false, mx, my, () -> serverDetail = !serverDetail);
-        int cw = (w - 12) / 3, ch1 = 112, rh = 18;
-        // ряд 1: лимиты, защита мира, игроки
-        int y = adminCard(g, t, x, top, cw, ch1, Words.t("admin.card.limits"));
-        int ix = x + 8, iw = cw - 16;
-        numberRow(g, t, a, ix, y, iw, "claimsPerTeam", 50, mx, my);
-        numberRow(g, t, a, ix, y + rh, iw, "forcePerTeam", 5, mx, my);
-        numberRow(g, t, a, ix, y + rh * 2, iw, "claimsPerMember", 10, mx, my);
-        numberRow(g, t, a, ix, y + rh * 3, iw, "forcePerMember", 1, mx, my);
-        toggleRow(g, t, a, ix, y + rh * 4, iw, "adjacentOnly", mx, my);
-        int x2 = x + cw + 6;
-        y = adminCard(g, t, x2, top, cw, ch1, Words.t("admin.card.world"));
-        ix = x2 + 8;
-        choiceRow(g, t, a, ix, y, iw, "ownerlessExplosions", OWNERLESS, mx, my);
-        choiceRow(g, t, a, ix, y + rh, iw, "pistonsAcrossBorders", CROSS, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 2, iw, "fluidsAcrossBorders", CROSS, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 3, iw, "fireAcrossBorders", CROSS, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 4, iw, "hoppersAcrossBorders", CROSS, mx, my);
-        int x3 = x + 2 * (cw + 6), cw3 = w - 2 * (cw + 6);
-        y = adminCard(g, t, x3, top, cw3, ch1, Words.t("admin.card.players"));
-        ix = x3 + 8;
-        int iw3 = cw3 - 16;
-        choiceRow(g, t, a, ix, y, iw3, "pvpMode", PVP, mx, my);
-        toggleRow(g, t, a, ix, y + rh, iw3, "noWilderness", mx, my);
-        choiceRow(g, t, a, ix, y + rh * 2, iw3, "allyMode", ALLY, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 3, iw3, "maxForceLoadMode", LOAD, mx, my);
-        numberRow(g, t, a, ix, y + rh * 4, iw3, "logDays", 1, mx, my);
-        // ряд 2: права новых команд и перенос; в «Подробно» редкие настройки
-        int top2 = top + ch1 + 6, ch2 = 112;
-        if (serverDetail) {
-            y = adminCard(g, t, x, top2, w, ch2, Words.t("admin.card.rare"));
-            int rx = x + 8, rw = (w - 16 - 16) / 2;
-            numberRow(g, t, a, rx, y, rw, "bufferChunks", 1, mx, my);
-            numberRow(g, t, a, rx, y + rh, rw, "idleDaysBeforeUnforce", 7, mx, my);
-            numberRow(g, t, a, rx, y + rh * 2, rw, "idleDaysBeforeUnclaim", 7, mx, my);
-            toggleRow(g, t, a, rx + rw + 16, y, rw, "plotDeals", mx, my);
-            List<String> rare = Draw.wrapLabel(Words.t("admin.rare.note"), rw, 11, Weight.REGULAR, 4);
-            float ry = y + rh + 6;
-            for (String line : rare) {
-                Draw.label(g, line, rx + rw + 16, ry, 11, Weight.REGULAR, t.c("text.muted"));
-                ry += 8;
-            }
-            long left = serverUndoUntil - System.currentTimeMillis();
-            if (!serverUndo.isEmpty() && left > 0) undoBar(g, t, Words.t("admin.changed", serverUndo.size()), left, mx, my, this::serverUndo);
-            else Draw.label(g, Words.t("admin.note"), x, wy + wh - 12, 11, Weight.REGULAR, t.c("text.muted"));
-            if (adminOpen != null) {
-                String key = adminOpen;
-                String[] options = switch (key) {
-                    case "ownerlessExplosions" -> OWNERLESS;
-                    case "pvpMode" -> PVP;
-                    case "allyMode" -> ALLY;
-                    case "maxForceLoadMode" -> LOAD;
-                    default -> CROSS;
-                };
-                List<Kit.Option> opts = new ArrayList<>();
-                int sel = -1;
-                String cur = a.get(key).toLowerCase(java.util.Locale.ROOT);
-                for (int i = 0; i < options.length; i++) {
-                    opts.add(new Kit.Option(Words.t("admin.v." + key + "." + options[i])));
-                    if (options[i].equals(cur)) sel = i;
-                }
-                Kit.dropdownList(g, t, hits, adminDrops.get(key), opts, sel, 120, mx, my, i -> adminEdit("setting", key, options[i]));
-            }
-            return;
-        }
-        y = adminCard(g, t, x, top2, cw * 2 + 6, ch2, Words.t("admin.card.new_teams"));
-        ix = x + 8;
-        int iw2 = cw * 2 + 6 - 16;
-        choiceRow(g, t, a, ix, y, iw2, "build", PRESET, mx, my);
-        choiceRow(g, t, a, ix, y + rh, iw2, "open", PRESET, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 2, iw2, "use", PRESET, mx, my);
-        choiceRow(g, t, a, ix, y + rh * 3, iw2, "entity", PRESET, mx, my);
-        toggleRow(g, t, a, ix, y + rh * 4, iw2, "teamsEditRights", mx, my);
-        y = adminCard(g, t, x3, top2, cw3, ch2, Words.t("admin.card.import"));
-        ix = x3 + 8;
-        List<String> lines = Draw.wrapLabel(Words.t(a.total() == 0 ? "admin.import.empty" : "admin.import.has", a.total()), iw3, 11.5f, Weight.REGULAR, 4);
-        float ly = y + 4;
-        for (String line : lines) {
-            Draw.label(g, line, ix, ly, 11.5f, Weight.REGULAR, t.c("text.secondary"));
-            ly += 8;
-        }
-        if (a.canImport()) {
-            String run = Words.t("admin.import.run"), undo = Words.t("admin.import.undo");
-            int rw = (int) Kit.buttonWidth(run, 12), uw = (int) Kit.buttonWidth(undo, 12);
-            int by = top2 + ch2 - 22;
-            if (a.total() == 0) Kit.button(g, t, hits, ix, by, rw, 14, run, true, mx, my, () -> adminEdit("import", "", ""));
-            else Kit.button(g, t, hits, ix, by, uw, 14, undo, false, mx, my, () -> adminEdit("undo", "", ""));
-        } else {
-            Draw.label(g, Words.t("admin.import.level"), ix, top2 + ch2 - 14, 11, Weight.REGULAR, t.c("text.muted"));
-        }
-        long left = serverUndoUntil - System.currentTimeMillis();
-        if (!serverUndo.isEmpty() && left > 0) {
-            undoBar(g, t, Words.t("admin.changed", serverUndo.size()), left, mx, my, this::serverUndo);
-        } else {
-            serverUndo.clear();
-            Draw.label(g, Words.t("admin.note"), x, wy + wh - 12, 11, Weight.REGULAR, t.c("text.muted"));
-        }
-        // раскрытый список последним
-        if (adminOpen != null) {
-            String key = adminOpen;
-            String[] options = switch (key) {
-                case "ownerlessExplosions" -> OWNERLESS;
-                case "pvpMode" -> PVP;
-                case "allyMode" -> ALLY;
-                case "maxForceLoadMode" -> LOAD;
-                case "build", "open", "use", "entity" -> PRESET;
-                default -> CROSS;
-            };
-            List<Kit.Option> opts = new ArrayList<>();
-            int sel = -1;
-            String cur = a.get(key).toLowerCase(java.util.Locale.ROOT);
-            for (int i = 0; i < options.length; i++) {
-                opts.add(new Kit.Option(Words.t("admin.v." + key + "." + options[i])));
-                if (options[i].equals(cur)) sel = i;
-            }
-            Kit.dropdownList(g, t, hits, adminDrops.get(key), opts, sel, 120, mx, my, i -> adminEdit("setting", key, options[i]));
-        }
     }
 
     private @Nullable UUID limitsFor;
@@ -2539,7 +2354,6 @@ public final class LandView {
         }
         if (presetDrop.keyPressed(key) || dimDrop.keyPressed(key) || visDrop.keyPressed(key)) return true;
         for (Kit.Dropdown d : menus.values()) if (d.keyPressed(key)) return true;
-        for (Kit.Dropdown d : adminDrops.values()) if (d.keyPressed(key)) return true;
         if (page == Page.GRID) {
             if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && enterAction != null) {
                 enterAction.run();
