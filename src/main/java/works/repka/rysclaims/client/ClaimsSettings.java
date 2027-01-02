@@ -28,6 +28,7 @@ public final class ClaimsSettings {
     /** Правки, на которые сервер ещё не прислал новое состояние: показываем их сразу. */
     private static final Map<String, String> SENT = new HashMap<>();
     private static ClaimsNet.@Nullable AdminState sentTo;
+    private static long sentAt;
     /** Значения до правок последних 30 секунд. */
     private static final Map<String, String> UNDO = new LinkedHashMap<>();
     private static long undoUntil;
@@ -50,7 +51,8 @@ public final class ClaimsSettings {
 
     private static String get(String key) {
         ClaimsNet.AdminState a = LandCache.admin();
-        if (a != sentTo) {
+        // ответа нет три секунды: сервер правку не принял, показываем то, что на сервере
+        if (a != sentTo || System.currentTimeMillis() - sentAt > 3000) {
             SENT.clear();
             sentTo = a;
         }
@@ -64,12 +66,14 @@ public final class ClaimsSettings {
         UNDO.putIfAbsent(key, get(key));
         undoUntil = now + UNDO_MS;
         SENT.put(key, value);
+        sentAt = System.currentTimeMillis();
         LandCache.send(new ClaimsNet.AdminEdit("setting", key, value));
     }
 
     private static void undo() {
         UNDO.forEach((k, v) -> {
             SENT.put(k, v);
+            sentAt = System.currentTimeMillis();
             LandCache.send(new ClaimsNet.AdminEdit("setting", k, v));
         });
         UNDO.clear();
